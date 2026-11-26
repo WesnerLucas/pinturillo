@@ -160,6 +160,9 @@
 
       <!-- PANEL A: ONLINE (Salas P2P WebRTC para GitHub Pages) -->
       <div id="online-setup-panel">
+        <div id="inapp-browser-warning" class="hidden mb-3 p-3 rounded-2xl bg-[#fde9df] border border-[#f3c4ae] text-xs font-medium text-[#7c3721]">
+          ⚠️ Estás abriendo el juego dentro de una app (WhatsApp/Instagram). Para evitar cortes de conexión, tocá los 3 puntitos y elegí <strong>"Abrir en Chrome / Safari"</strong>.
+        </div>
         <div class="mb-4">
           <label for="online-name-input" class="block text-sm font-semibold text-[#25302b] mb-1.5">Tu nombre</label>
           <input id="online-name-input" type="text" maxlength="20" placeholder="Ej: Matías, Ana, Profe..."
@@ -790,6 +793,17 @@
       ];
 
       const PEER_PREFIX = 'pinturillo-mis-';
+      const PEER_CONFIG = {
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:stun3.l.google.com:19302' },
+            { urls: 'stun:stun.cloudflare.com:3478' }
+          ]
+        }
+      };
 
       // ============================================================
       // ESTADO DE LA APLICACIÓN
@@ -1107,7 +1121,7 @@
         setOnlineStatus(`Creando sala ${state.roomCode}...`);
 
         const peerId = PEER_PREFIX + state.roomCode;
-        const peer = new window.Peer(peerId);
+        const peer = new window.Peer(peerId, PEER_CONFIG);
         state.peer = peer;
 
         peer.on('open', (id) => {
@@ -1162,20 +1176,20 @@
         state.roomCode = code;
         setOnlineStatus(`Conectando a la sala ${code}...`);
 
-        const peer = new window.Peer();
+        const peer = new window.Peer(PEER_CONFIG);
         state.peer = peer;
 
         peer.on('open', (id) => {
           state.myId = id;
-          const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+          const conn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
           state.hostConn = conn;
 
           const timeout = setTimeout(() => {
             if (!conn.open) {
-              setOnlineStatus(`No se encontró la sala "${code}". Revisá el código o pedile al anfitrión que cree la sala primero.`, true);
+              setOnlineStatus(`No se pudo conectar a la sala "${code}". Si estás con datos móviles o desde WhatsApp, probá abrir en Chrome/Safari o usar Wi-Fi.`, true);
               cleanupPeer();
             }
-          }, 9000);
+          }, 16000);
 
           conn.on('open', () => {
             clearTimeout(timeout);
@@ -1230,12 +1244,8 @@
         if (!msg || !msg.type) return;
 
         if (msg.type === 'join') {
-          if (state.inGame) {
-            conn.send({ type: 'join_rejected', reason: 'La partida ya comenzó.' });
-            return;
-          }
-          if (state.players.length >= 10) {
-            conn.send({ type: 'join_rejected', reason: 'La sala está llena (máx. 10).' });
+          if (state.players.length >= 12) {
+            conn.send({ type: 'join_rejected', reason: 'La sala está llena (máx. 12).' });
             return;
           }
           const cleanName = String(msg.name || 'Jugador').slice(0, 20);
@@ -1243,7 +1253,34 @@
             state.players.push({ id: conn.peer, name: cleanName, score: 0, isHost: false });
           }
           playSound('click');
-          broadcastLobbyState();
+          if (state.inGame) {
+            let canvasDataUrl = null;
+            if (state.turnActive && canvas.width > 0 && canvas.height > 0) {
+              try { canvasDataUrl = canvas.toDataURL('image/png'); } catch (_) {}
+            }
+            conn.send({
+              type: 'late_join_sync',
+              players: state.players,
+              turnDuration: state.turnDuration,
+              totalRounds: state.totalRounds,
+              selectedCategory: state.selectedCategory,
+              currentRound: state.currentRound,
+              currentPlayerIndex: state.currentPlayerIndex,
+              turnActive: state.turnActive,
+              timeLeft: state.timeLeft,
+              maskedPattern: state.maskedWordPattern,
+              category: state.currentWordObj ? state.currentWordObj.category : '',
+              guessedIds: Array.from(state.guessedIdsThisTurn),
+              canvasDataUrl
+            });
+            const joinMsg = `👋 ${cleanName} se sumó a la partida.`;
+            appendChatMessage('', joinMsg, 'system');
+            broadcast({ type: 'chat', sender: '', text: joinMsg, variant: 'system' });
+            broadcast({ type: 'players_update', players: state.players }, conn.peer);
+            updateOnlineGuessedCounter();
+          } else {
+            broadcastLobbyState();
+          }
         } else if (msg.type === 'word_chosen') {
           const currentDrawer = state.players[state.currentPlayerIndex];
           if (currentDrawer && currentDrawer.id === conn.peer && msg.wordObj) {
@@ -1300,6 +1337,44 @@
           state.inGame = true;
           clearChat();
           enterGameViewUI();
+        } else if (msg.type === 'late_join_sync') {
+          state.players = msg.players;
+          state.turnDuration = msg.turnDuration;
+          state.totalRounds = msg.totalRounds;
+          state.selectedCategory = msg.selectedCategory;
+          state.currentRound = msg.currentRound;
+          state.currentPlayerIndex = msg.currentPlayerIndex;
+          state.turnActive = Boolean(msg.turnActive);
+          state.timeLeft = msg.timeLeft;
+          state.maskedWordPattern = msg.maskedPattern || '';
+          state.currentWordObj = { word: '', category: msg.category || '' };
+          state.wordVisible = false;
+          state.guessedIdsThisTurn = new Set(msg.guessedIds || []);
+          state.iGuessedThisTurn = false;
+          state.inGame = true;
+          clearChat();
+          enterGameViewUI();
+          requestAnimationFrame(() => {
+            resizeCanvas(false);
+            clearCanvas(false);
+            if (msg.canvasDataUrl) {
+              applyRemoteDrawOp({ kind: 'snapshot', dataUrl: msg.canvasDataUrl });
+            }
+            updateHeaderUI();
+            updateOnlineRoleUI();
+            updateOnlineGuessedCounter();
+            renderWordDisplay();
+            updateTimerUI();
+            if (!state.turnActive) {
+              const drawer = state.players[state.currentPlayerIndex];
+              document.getElementById('online-waiting-text').textContent =
+                `${drawer ? drawer.name : 'El dibujante'} está eligiendo palabra...`;
+              document.getElementById('online-waiting-overlay').classList.remove('hidden');
+            } else {
+              document.getElementById('online-waiting-overlay').classList.add('hidden');
+              showToast('¡Te sumaste a la partida! Adiviná en el chat');
+            }
+          });
         } else if (msg.type === 'choosing_word') {
           state.currentRound = msg.currentRound;
           state.currentPlayerIndex = msg.currentPlayerIndex;
@@ -1370,6 +1445,15 @@
           state.iGuessedThisTurn = true;
           state.players = msg.players;
           state.guessedIdsThisTurn = new Set(msg.guessedIds);
+          if (msg.revealedWord) {
+            state.currentWordObj = {
+              word: msg.revealedWord,
+              category: state.currentWordObj ? state.currentWordObj.category : ''
+            };
+            state.wordVisible = true;
+            renderWordDisplay();
+            showToast(`🎉 ¡Acertaste! La palabra es: ${msg.revealedWord}`);
+          }
           updateOnlineGuessedCounter();
           updateOnlineRoleUI();
           playSound('success');
@@ -1881,6 +1965,10 @@
         const toggleBtn = document.getElementById('toggle-word-btn');
 
         if (state.mode === 'online' && !isMyTurnToDraw()) {
+          if (state.iGuessedThisTurn && state.currentWordObj && state.currentWordObj.word) {
+            el.textContent = `✅ ${state.currentWordObj.word}`;
+            return;
+          }
           if (!state.maskedWordPattern) {
             el.textContent = '—';
             return;
@@ -1973,6 +2061,11 @@
           updateTimerUI();
           if (state.mode === 'online' && state.isHost) {
             broadcast({ type: 'timer_tick', timeLeft: state.timeLeft });
+          }
+          if ((state.timeLeft === 40 || state.timeLeft === 20) && state.turnDuration > state.timeLeft) {
+            if (state.mode === 'local' || state.isHost) {
+              giveHint(true);
+            }
           }
           if (state.timeLeft > 0 && state.timeLeft <= 10) {
             playSound('tick');
@@ -2127,8 +2220,12 @@
           broadcast({ type: 'chat', sender: '', text: winText, variant: 'success' });
 
           const guessedIdsArr = Array.from(state.guessedIdsThisTurn);
+          const revealedWord = state.currentWordObj.word;
           if (senderId === state.myId) {
             state.iGuessedThisTurn = true;
+            state.wordVisible = true;
+            renderWordDisplay();
+            showToast(`🎉 ¡Acertaste! La palabra es: ${revealedWord}`);
             updateOnlineRoleUI();
             playSound('success');
           } else {
@@ -2137,7 +2234,8 @@
               conn.send({
                 type: 'guess_correct_ack',
                 players: state.players,
-                guessedIds: guessedIdsArr
+                guessedIds: guessedIdsArr,
+                revealedWord
               });
             }
           }
@@ -2257,10 +2355,10 @@
         showToast('¡A dibujar! Tocá "Ver" si necesitás recordar la palabra');
       }
 
-      function giveHint() {
+      function giveHint(isAuto = false) {
         if (!state.turnActive || !state.currentWordObj) return;
         if (state.mode === 'online' && !state.isHost) {
-          sendToHost({ type: 'hint_request' });
+          if (!isAuto) sendToHost({ type: 'hint_request' });
           return;
         }
         const word = state.currentWordObj.word;
@@ -2271,7 +2369,7 @@
           }
         });
         if (hiddenIndices.length <= 1) {
-          showToast('Ya se revelaron casi todas las letras');
+          if (!isAuto) showToast('Ya se revelaron casi todas las letras');
           return;
         }
         const pick = hiddenIndices[Math.floor(Math.random() * hiddenIndices.length)];
@@ -2281,12 +2379,17 @@
           state.maskedWordPattern = buildMaskedPattern(word, state.revealedIndices);
           broadcast({ type: 'hint_update', maskedPattern: state.maskedWordPattern });
           if (!isMyTurnToDraw()) renderWordDisplay();
+          if (isAuto) {
+            const hintMsg = '💡 Pista automática revelada.';
+            appendChatMessage('', hintMsg, 'system');
+            broadcast({ type: 'chat', sender: '', text: hintMsg, variant: 'system' });
+          }
         } else {
           state.wordVisible = false;
           renderWordDisplay();
         }
         playSound('hint');
-        showToast('¡Pista revelada!');
+        showToast(isAuto ? '💡 Pista automática revelada' : '¡Pista revelada!');
       }
 
       function awardPoints(guesserId) {
@@ -2663,7 +2766,7 @@
         playSound('click');
       });
 
-      document.getElementById('hint-btn').addEventListener('click', giveHint);
+      document.getElementById('hint-btn').addEventListener('click', () => giveHint(false));
       document.getElementById('guessed-btn').addEventListener('click', openGuesserModal);
       document.getElementById('skip-btn').addEventListener('click', () => {
         if (!state.turnActive) return;
@@ -2700,6 +2803,8 @@
 
         if (guessNorm === targetNorm || aliases.includes(guessNorm)) {
           input.value = '';
+          state.wordVisible = true;
+          renderWordDisplay();
           openGuesserModal();
         } else {
           playSound('click');
@@ -2801,6 +2906,11 @@
 
         if (savedOnlineName) {
           document.getElementById('online-name-input').value = savedOnlineName;
+        }
+
+        const ua = navigator.userAgent || '';
+        if (/WhatsApp|Instagram|FBAN|FBAV|Line\//i.test(ua)) {
+          document.getElementById('inapp-browser-warning').classList.remove('hidden');
         }
 
         // Autocompletar código si entró por enlace ?sala=XXXXX
