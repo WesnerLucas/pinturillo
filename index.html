@@ -1,0 +1,2820 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pinturillo Misionero</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-cream: #fdfaf5;
+      --card-white: #ffffff;
+      --pastel-sage: #e4f1e8;
+      --pastel-sage-border: #b8dac3;
+      --pastel-peach: #fde9df;
+      --pastel-peach-border: #f3c4ae;
+      --pastel-sky: #e6f2fa;
+      --pastel-lavender: #f0ebfa;
+      --pastel-butter: #fef6d8;
+      --ink-dark: #25302b;
+      --ink-muted: #5a6b63;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-cream);
+      color: var(--ink-dark);
+      overflow-x: hidden;
+    }
+
+    .canvas-surface {
+      touch-action: none;
+      cursor: crosshair;
+      background-color: #ffffff;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-surface.eraser-cursor {
+      cursor: cell;
+    }
+
+    .canvas-surface.readonly-cursor {
+      cursor: default;
+    }
+
+    .swatch-btn {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .swatch-btn.active {
+      transform: scale(1.14);
+      box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #25302b;
+    }
+
+    .tool-btn {
+      transition: background-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .tool-btn:active {
+      transform: scale(0.95);
+    }
+
+    .tool-btn.active {
+      background-color: #25302b;
+      color: #ffffff;
+      border-color: #25302b;
+    }
+
+    .mode-tab {
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mode-tab.active {
+      background-color: #ffffff;
+      color: #25302b;
+      box-shadow: 0 1px 3px rgba(37, 48, 43, 0.1);
+    }
+
+    .word-letter-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.1rem;
+      border-bottom: 2px solid #94a89e;
+      margin: 0 2px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .word-space-slot {
+      display: inline-block;
+      width: 0.75rem;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.96) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .animate-pop {
+      animation: popIn 0.2s ease-out forwards;
+    }
+
+    @keyframes pulseUrgent {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .timer-urgent {
+      animation: pulseUrgent 0.7s ease-in-out infinite;
+      background-color: #fde2e2 !important;
+      color: #b91c1c !important;
+      border-color: #f5b4b4 !important;
+    }
+  </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col bg-[#fdfaf5] text-[#25302b]">
+
+  <!-- VISTA 1: INICIO / CONFIGURACIÓN -->
+  <section id="setup-view" class="min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-xl bg-white rounded-3xl shadow-sm border border-[#e9e2d6] p-5 sm:p-7 animate-pop">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#e4f1e8] text-[#27593c] mb-2">
+            <span>🌿</span> 100 palabras de Misiones
+          </span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#25302b]">
+            Pinturillo Misionero
+          </h1>
+          <p class="text-sm text-[#5a6b63] mt-1">
+            Dibujá y adiviná lugares, comidas, fauna y costumbres de la tierra colorada.
+          </p>
+        </div>
+        <button id="setup-sound-btn" type="button" title="Activar o silenciar sonido"
+          class="shrink-0 w-10 h-10 rounded-2xl bg-[#f5f0e8] hover:bg-[#ebe3d5] flex items-center justify-center text-[#25302b] transition">
+          <span id="setup-sound-icon" class="text-lg">🔊</span>
+        </button>
+      </div>
+
+      <!-- Selector de modo: Online vs Local -->
+      <div class="grid grid-cols-2 gap-1.5 bg-[#f4efe6] p-1 rounded-2xl mb-5">
+        <button id="tab-online" type="button" class="mode-tab active py-2.5 px-3 rounded-xl text-sm font-bold text-[#25302b]">
+          🌐 Jugar Online
+        </button>
+        <button id="tab-local" type="button" class="mode-tab py-2.5 px-3 rounded-xl text-sm font-bold text-[#5a6b63]">
+          📱 En un dispositivo
+        </button>
+      </div>
+
+      <!-- PANEL A: ONLINE (Salas P2P WebRTC para GitHub Pages) -->
+      <div id="online-setup-panel">
+        <div class="mb-4">
+          <label for="online-name-input" class="block text-sm font-semibold text-[#25302b] mb-1.5">Tu nombre</label>
+          <input id="online-name-input" type="text" maxlength="20" placeholder="Ej: Matías, Ana, Profe..."
+            class="w-full h-11 px-3.5 rounded-xl bg-[#fdfaf5] border border-[#dcd4c7] text-sm font-medium text-[#25302b] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <!-- Crear sala -->
+          <div class="rounded-2xl bg-[#e4f1e8]/60 border border-[#cde3d4] p-4 flex flex-col justify-between">
+            <div>
+              <h2 class="font-extrabold text-base text-[#215135]">Crear sala</h2>
+              <p class="text-xs text-[#3f6750] mt-1 mb-3">
+                Generá un código o enlace para compartir por WhatsApp y jugar desde varios celulares o PCs.
+              </p>
+            </div>
+            <button id="create-room-btn" type="button"
+              class="w-full py-3 px-4 rounded-xl bg-[#2f6f4e] hover:bg-[#24593d] text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+              Crear sala nueva
+            </button>
+          </div>
+
+          <!-- Unirse a sala -->
+          <div class="rounded-2xl bg-[#e6f2fa]/70 border border-[#c7dfef] p-4 flex flex-col justify-between">
+            <div>
+              <h2 class="font-extrabold text-base text-[#1e4e6e]">Unirse a sala</h2>
+              <p class="text-xs text-[#3b6682] mt-1 mb-2">
+                Ingresá el código de 5 letras que te pasaron:
+              </p>
+              <input id="join-code-input" type="text" maxlength="8" placeholder="Ej: K7M4P"
+                class="w-full h-10 px-3 mb-2.5 rounded-xl bg-white border border-[#bed8ea] text-sm font-extrabold uppercase tracking-widest text-center text-[#1e4e6e] focus:outline-none focus:ring-2 focus:ring-[#7eb6dc]" />
+            </div>
+            <button id="join-room-btn" type="button"
+              class="w-full py-3 px-4 rounded-xl bg-[#2c6e9b] hover:bg-[#22587d] text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+              Entrar a la sala
+            </button>
+          </div>
+        </div>
+
+        <div id="online-status-box" class="hidden mb-4 p-3 rounded-2xl bg-[#fef6d8] border border-[#f2df9b] text-xs font-medium text-[#7a5b0c] text-center">
+          Conectando...
+        </div>
+      </div>
+
+      <!-- PANEL B: LOCAL (Un dispositivo) -->
+      <div id="local-setup-panel" class="hidden">
+        <div class="mb-5">
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-sm font-semibold text-[#25302b]">Jugadores o equipos</label>
+            <span class="text-xs text-[#5a6b63]">Hasta 6 participantes</span>
+          </div>
+          <div id="players-list" class="space-y-2 mb-2.5"></div>
+          <button id="add-player-btn" type="button"
+            class="w-full py-2 px-3 rounded-xl border border-dashed border-[#c7bfb2] text-sm font-medium text-[#4a5b53] hover:bg-[#f8f4ec] transition">
+            + Agregar jugador o equipo
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+          <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-3">
+            <label for="time-select" class="block text-xs font-semibold text-[#5a6b63] mb-1.5">Tiempo por turno</label>
+            <select id="time-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2.5 py-2 text-sm font-medium text-[#25302b] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]">
+              <option value="45">45 segundos</option>
+              <option value="60" selected>60 segundos</option>
+              <option value="90">90 segundos</option>
+              <option value="0">Sin límite</option>
+            </select>
+          </div>
+
+          <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-3">
+            <label for="rounds-select" class="block text-xs font-semibold text-[#5a6b63] mb-1.5">Rondas</label>
+            <select id="rounds-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2.5 py-2 text-sm font-medium text-[#25302b] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]">
+              <option value="2">2 rondas</option>
+              <option value="3" selected>3 rondas</option>
+              <option value="5">5 rondas</option>
+              <option value="0">Modo libre</option>
+            </select>
+          </div>
+
+          <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-3">
+            <label for="category-select" class="block text-xs font-semibold text-[#5a6b63] mb-1.5">Categoría</label>
+            <select id="category-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2.5 py-2 text-sm font-medium text-[#25302b] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]">
+              <option value="Todas" selected>Todas (100)</option>
+              <option value="Comidas y Bebidas">Comidas y Bebidas</option>
+              <option value="Fauna">Fauna</option>
+              <option value="Flora y Naturaleza">Flora y Naturaleza</option>
+              <option value="Lugares">Lugares</option>
+              <option value="Cultura y Leyendas">Cultura y Leyendas</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="start-game-btn" type="button"
+          class="w-full py-3.5 px-5 rounded-2xl bg-[#2f6f4e] hover:bg-[#255b3f] text-white font-bold text-base shadow-sm transition active:scale-[0.99] mb-3">
+          Empezar partida local
+        </button>
+      </div>
+
+      <!-- Botón banco de palabras -->
+      <div class="pt-3 border-t border-[#f1ebe0] flex items-center justify-between gap-2">
+        <span class="text-xs text-[#6d7d75]">Funciona directo en GitHub Pages sin servidor.</span>
+        <button id="open-words-btn" type="button"
+          class="py-2 px-3.5 rounded-xl bg-[#fde9df] hover:bg-[#fad8c7] text-[#7c3721] font-semibold text-xs transition shrink-0">
+          Ver las 100 palabras
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISTA 1B: SALA DE ESPERA ONLINE (LOBBY) -->
+  <section id="lobby-view" class="hidden min-h-[100dvh] w-full flex flex-col items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-xl bg-white rounded-3xl shadow-sm border border-[#e9e2d6] p-5 sm:p-7 animate-pop">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <button id="leave-lobby-btn" type="button"
+            class="w-9 h-9 rounded-xl bg-[#f5f0e8] hover:bg-[#eae2d4] flex items-center justify-center text-sm font-bold">
+            ←
+          </button>
+          <div>
+            <h2 class="text-xl font-extrabold text-[#25302b]">Sala Online</h2>
+            <p id="lobby-role-subtitle" class="text-xs text-[#5a6b63]">Esperando jugadores...</p>
+          </div>
+        </div>
+        <span id="lobby-conn-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-[#e4f1e8] text-[#24593b]">
+          🟢 En línea
+        </span>
+      </div>
+
+      <!-- Código y enlace para compartir -->
+      <div class="rounded-2xl bg-[#fdfaf5] border border-[#e9e2d6] p-4 mb-4 text-center">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[#6d7d75] mb-1">Código de la sala</p>
+        <div id="lobby-room-code" class="text-3xl font-black tracking-[0.22em] text-[#2f6f4e] mb-3">
+          -----
+        </div>
+        <div class="flex flex-wrap justify-center gap-2">
+          <button id="copy-code-btn" type="button"
+            class="py-2 px-3.5 rounded-xl bg-[#e4f1e8] hover:bg-[#d2e8da] text-[#215135] text-xs font-bold transition">
+            📋 Copiar código
+          </button>
+          <button id="copy-link-btn" type="button"
+            class="py-2 px-3.5 rounded-xl bg-[#e6f2fa] hover:bg-[#d3e8f6] text-[#1e4e6e] text-xs font-bold transition">
+            🔗 Copiar enlace de invitación
+          </button>
+        </div>
+        <p id="copy-feedback" class="text-xs font-semibold text-[#2f6f4e] mt-2 hidden">¡Copiado al portapapeles!</p>
+      </div>
+
+      <!-- Lista de jugadores conectados -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-bold text-[#25302b]">Jugadores conectados</span>
+          <span id="lobby-player-count" class="text-xs font-semibold text-[#5a6b63]">1 jugador</span>
+        </div>
+        <div id="lobby-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </div>
+
+      <!-- Configuración (solo editable por anfitrión) -->
+      <div id="lobby-host-settings" class="grid grid-cols-3 gap-2.5 mb-5">
+        <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-2.5">
+          <label for="online-time-select" class="block text-[11px] font-semibold text-[#5a6b63] mb-1">Tiempo</label>
+          <select id="online-time-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#25302b]">
+            <option value="45">45 seg</option>
+            <option value="60" selected>60 seg</option>
+            <option value="90">90 seg</option>
+          </select>
+        </div>
+        <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-2.5">
+          <label for="online-rounds-select" class="block text-[11px] font-semibold text-[#5a6b63] mb-1">Rondas</label>
+          <select id="online-rounds-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#25302b]">
+            <option value="2">2 rondas</option>
+            <option value="3" selected>3 rondas</option>
+            <option value="5">5 rondas</option>
+          </select>
+        </div>
+        <div class="bg-[#fdfaf5] border border-[#ece5d9] rounded-2xl p-2.5">
+          <label for="online-category-select" class="block text-[11px] font-semibold text-[#5a6b63] mb-1">Categoría</label>
+          <select id="online-category-select" class="w-full bg-white border border-[#dcd4c7] rounded-xl px-2 py-1.5 text-xs font-semibold text-[#25302b]">
+            <option value="Todas" selected>Todas (100)</option>
+            <option value="Comidas y Bebidas">Comidas</option>
+            <option value="Fauna">Fauna</option>
+            <option value="Flora y Naturaleza">Flora</option>
+            <option value="Lugares">Lugares</option>
+            <option value="Cultura y Leyendas">Cultura</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="start-online-game-btn" type="button"
+        class="w-full py-3.5 px-5 rounded-2xl bg-[#2f6f4e] hover:bg-[#24593d] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-base shadow-sm transition">
+        Empezar partida online
+      </button>
+      <p id="lobby-guest-wait-msg" class="hidden text-center text-sm font-semibold text-[#5a6b63] py-3 rounded-2xl bg-[#f5f0e8]">
+        ⏳ Esperando a que el anfitrión inicie la partida...
+      </p>
+    </div>
+  </section>
+
+  <!-- VISTA 2: JUEGO PRINCIPAL -->
+  <section id="game-view" class="hidden min-h-[100dvh] h-[100dvh] w-full flex flex-col overflow-hidden">
+    <!-- Barra superior -->
+    <header class="shrink-0 bg-white border-b border-[#e9e2d6] px-3 py-2 flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="back-home-btn" type="button" title="Volver al inicio"
+          class="w-9 h-9 rounded-xl bg-[#f5f0e8] hover:bg-[#eae2d4] flex items-center justify-center text-sm font-bold shrink-0">
+          ←
+        </button>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span id="current-drawer-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#e4f1e8] text-[#24593b] truncate max-w-[140px]">
+              Equipo 1
+            </span>
+            <span id="round-badge" class="text-xs font-medium text-[#5a6b63] whitespace-nowrap">
+              Ronda 1/3
+            </span>
+            <span id="room-code-mini" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#e6f2fa] text-[#1e4e6e]">
+              Sala
+            </span>
+          </div>
+          <div id="word-category-label" class="text-[11px] text-[#6d7d75] truncate mt-0.5">
+            Categoría: Comidas y Bebidas
+          </div>
+        </div>
+      </div>
+
+      <!-- Palabra / Guiones -->
+      <div class="order-3 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-2 bg-[#fdfaf5] border border-[#e7dfd2] rounded-2xl px-3 py-1.5">
+        <div id="word-display" class="text-sm sm:text-base font-bold text-[#25302b] tracking-wide text-center flex flex-wrap items-center justify-center">
+          —
+        </div>
+        <button id="toggle-word-btn" type="button" title="Mostrar u ocultar la palabra al dibujante"
+          class="shrink-0 px-2.5 py-1 rounded-xl bg-[#e6f2fa] hover:bg-[#d5e8f6] text-[#1e4e6e] text-xs font-semibold transition">
+          👁️ Ver
+        </button>
+      </div>
+
+      <!-- Temporizador y acciones rápidas -->
+      <div class="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
+        <div id="timer-pill" class="px-3 py-1.5 rounded-xl bg-[#fef6d8] border border-[#f2df9b] text-[#7a5b0c] font-extrabold text-sm tabular-nums min-w-[58px] text-center">
+          60s
+        </div>
+        <button id="scores-btn" type="button" title="Ver puntajes"
+          class="h-9 px-2.5 rounded-xl bg-[#f0ebfa] hover:bg-[#e3daf6] text-[#4b327a] text-xs font-bold flex items-center gap-1 transition">
+          🏆 <span id="scores-btn-text">Puntos</span>
+        </button>
+        <button id="game-sound-btn" type="button" title="Silenciar o activar sonido"
+          class="w-9 h-9 rounded-xl bg-[#f5f0e8] hover:bg-[#eae2d4] flex items-center justify-center text-sm transition">
+          <span id="game-sound-icon">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Zona principal: Lienzo + Chat lateral en modo online -->
+    <main class="flex-1 min-h-0 flex flex-col lg:flex-row p-2 sm:p-3 gap-2 overflow-hidden">
+      <!-- Columna Lienzo + Herramientas -->
+      <div class="flex-1 min-h-0 flex flex-col gap-2">
+        <div id="canvas-wrapper" class="flex-1 min-h-[180px] w-full bg-white rounded-2xl border-2 border-[#e6dfd3] shadow-sm overflow-hidden relative">
+          <canvas id="draw-canvas" class="canvas-surface"></canvas>
+          <!-- Toast flotante dentro del lienzo -->
+          <div id="toast-banner" class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-[#25302b]/90 text-white text-xs sm:text-sm font-semibold shadow-md whitespace-nowrap z-10">
+            Mensaje
+          </div>
+          <!-- Cartel de espera cuando otro elige palabra en modo online -->
+          <div id="online-waiting-overlay" class="hidden absolute inset-0 bg-[#fdfaf5]/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center z-10">
+            <div class="w-12 h-12 rounded-2xl bg-[#e4f1e8] text-2xl flex items-center justify-center mb-2">🎨</div>
+            <p id="online-waiting-text" class="text-base font-extrabold text-[#25302b]">Esperando que elijan palabra...</p>
+          </div>
+        </div>
+
+        <!-- Barra de herramientas de dibujo -->
+        <div id="drawing-controls-bar" class="shrink-0 bg-white rounded-2xl border border-[#e9e2d6] p-2 sm:p-2.5 flex flex-col gap-2">
+          <!-- Fila 1: Colores + Herramientas -->
+          <div id="draw-tools-row" class="flex flex-wrap items-center justify-between gap-2">
+            <div id="color-palette" class="flex items-center gap-1.5 flex-wrap"></div>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <div class="flex items-center bg-[#f6f2ea] rounded-xl p-1 gap-1" aria-label="Grosor del pincel">
+                <button type="button" data-size="4" class="size-btn w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white transition" title="Fino">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#25302b]"></span>
+                </button>
+                <button type="button" data-size="9" class="size-btn w-7 h-7 rounded-lg flex items-center justify-center bg-white shadow-sm transition" title="Medio">
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#25302b]"></span>
+                </button>
+                <button type="button" data-size="18" class="size-btn w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white transition" title="Grueso">
+                  <span class="w-4 h-4 rounded-full bg-[#25302b]"></span>
+                </button>
+              </div>
+
+              <button id="tool-pen" type="button" class="tool-btn active h-9 px-2.5 rounded-xl border border-[#dcd4c7] text-xs font-semibold flex items-center gap-1" title="Lápiz">
+                ✏️ <span class="hidden sm:inline">Lápiz</span>
+              </button>
+              <button id="tool-fill" type="button" class="tool-btn h-9 px-2.5 rounded-xl border border-[#dcd4c7] bg-white text-xs font-semibold flex items-center gap-1" title="Rellenar">
+                🪣 <span class="hidden sm:inline">Relleno</span>
+              </button>
+              <button id="tool-eraser" type="button" class="tool-btn h-9 px-2.5 rounded-xl border border-[#dcd4c7] bg-white text-xs font-semibold flex items-center gap-1" title="Borrador">
+                🧽 <span class="hidden sm:inline">Goma</span>
+              </button>
+              <button id="action-undo" type="button" class="tool-btn h-9 px-2.5 rounded-xl border border-[#dcd4c7] bg-white hover:bg-[#f6f2ea] text-xs font-semibold" title="Deshacer último trazo">
+                ↩️
+              </button>
+              <button id="action-clear" type="button" class="tool-btn h-9 px-2.5 rounded-xl border border-[#f3c4ae] bg-[#fde9df] hover:bg-[#fad8c7] text-[#8a381f] text-xs font-semibold" title="Limpiar lienzo">
+                🗑️
+              </button>
+            </div>
+          </div>
+
+          <!-- Fila 2: Adivinar + Pista + Pasar -->
+          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 pt-1 border-t border-[#f1ebe0]">
+            <form id="guess-form" class="flex-1 min-w-[170px] flex items-center gap-1.5">
+              <input id="guess-input" type="text" autocomplete="off" placeholder="Escribí tu respuesta..."
+                class="flex-1 h-9 px-3 rounded-xl bg-[#fdfaf5] border border-[#dcd4c7] text-sm text-[#25302b] placeholder-[#89978f] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]" />
+              <button id="guess-submit-btn" type="submit"
+                class="h-9 px-3 rounded-xl bg-[#e6f2fa] hover:bg-[#d3e8f6] text-[#1e4e6e] text-xs font-bold shrink-0 transition">
+                Enviar
+              </button>
+            </form>
+
+            <div class="flex items-center gap-1.5 w-full sm:w-auto justify-end">
+              <button id="hint-btn" type="button"
+                class="h-9 px-3 rounded-xl bg-[#fef6d8] hover:bg-[#fcebaf] text-[#7a5b0c] text-xs font-bold transition">
+                💡 Pista
+              </button>
+              <button id="guessed-btn" type="button"
+                class="h-9 px-3.5 rounded-xl bg-[#2f6f4e] hover:bg-[#24593d] text-white text-xs font-bold transition">
+                ✅ ¡Adivinaron!
+              </button>
+              <button id="skip-btn" type="button"
+                class="h-9 px-3 rounded-xl bg-[#f5f0e8] hover:bg-[#e8e0d2] text-[#4a5b53] text-xs font-semibold transition">
+                Pasar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel de Chat en vivo (visible solo en modo Online) -->
+      <aside id="online-chat-panel" class="hidden shrink-0 lg:w-72 h-32 lg:h-auto bg-white rounded-2xl border border-[#e9e2d6] flex flex-col overflow-hidden">
+        <div class="px-3 py-2 border-b border-[#f1ebe0] bg-[#fdfaf5] flex items-center justify-between">
+          <span class="text-xs font-extrabold text-[#25302b]">💬 Chat de respuestas</span>
+          <span id="online-guessed-counter" class="text-[11px] font-semibold text-[#2f6f4e]">0/0</span>
+        </div>
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 text-xs"></div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- MODAL: TRANSICIÓN Y ELECCIÓN DE PALABRA -->
+  <div id="choose-word-modal" class="hidden fixed inset-0 z-40 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl border border-[#e9e2d6] shadow-xl p-6 text-center animate-pop">
+      <div id="handoff-step">
+        <div class="w-14 h-14 rounded-2xl bg-[#e4f1e8] text-3xl flex items-center justify-center mx-auto mb-3">🎨</div>
+        <p class="text-xs font-bold uppercase tracking-wider text-[#5a6b63]" id="handoff-round-label">Ronda 1 de 3</p>
+        <h2 class="text-2xl font-extrabold text-[#25302b] mt-1">Turno de <span id="handoff-player-name" class="text-[#2f6f4e]">Equipo 1</span></h2>
+        <p class="text-sm text-[#5a6b63] mt-2 mb-5">
+          Asegurate de que quienes adivinan no miren la pantalla antes de elegir tu palabra.
+        </p>
+        <button id="reveal-choices-btn" type="button"
+          class="w-full py-3.5 px-5 rounded-2xl bg-[#2f6f4e] hover:bg-[#24593d] text-white font-bold text-base transition">
+          Ver mis 3 palabras
+        </button>
+      </div>
+
+      <div id="choices-step" class="hidden">
+        <p class="text-xs font-bold uppercase tracking-wider text-[#5a6b63] mb-1">Elegí qué dibujar</p>
+        <h2 class="text-xl font-extrabold text-[#25302b] mb-4">Seleccioná una palabra</h2>
+        <div id="word-choices-container" class="space-y-2.5 mb-4"></div>
+        <button id="reroll-choices-btn" type="button"
+          class="w-full py-2.5 px-4 rounded-xl bg-[#f5f0e8] hover:bg-[#eae1d3] text-[#4a5b53] text-xs font-semibold transition">
+          🔄 Cambiar las 3 opciones
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: QUIÉN ADIVINÓ (Modo Local) -->
+  <div id="guesser-modal" class="hidden fixed inset-0 z-40 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-[#e9e2d6] shadow-xl p-6 text-center animate-pop">
+      <div class="w-12 h-12 rounded-2xl bg-[#e4f1e8] text-2xl flex items-center justify-center mx-auto mb-2">🎉</div>
+      <h3 class="text-xl font-extrabold text-[#25302b]">¿Quién adivinó?</h3>
+      <p class="text-sm text-[#5a6b63] mt-1 mb-4">
+        La palabra era <strong id="guesser-modal-word" class="text-[#2f6f4e]">—</strong>.
+      </p>
+      <div id="guesser-options" class="space-y-2 mb-3"></div>
+      <button id="close-guesser-modal-btn" type="button"
+        class="w-full py-2.5 rounded-xl bg-[#f5f0e8] hover:bg-[#eae1d3] text-xs font-semibold text-[#5a6b63]">
+        Cancelar y seguir dibujando
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: FIN DE TURNO -->
+  <div id="turn-summary-modal" class="hidden fixed inset-0 z-40 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl border border-[#e9e2d6] shadow-xl p-6 text-center animate-pop">
+      <div id="turn-summary-emoji" class="w-14 h-14 rounded-2xl bg-[#fef6d8] text-3xl flex items-center justify-center mx-auto mb-3">⏰</div>
+      <h3 id="turn-summary-title" class="text-xl font-extrabold text-[#25302b]">¡Tiempo terminado!</h3>
+      <p class="text-sm text-[#5a6b63] mt-1">La palabra era:</p>
+      <div id="turn-summary-word" class="my-3 py-2.5 px-4 rounded-2xl bg-[#e4f1e8] text-[#24593b] text-xl font-extrabold">
+        Tereré
+      </div>
+      <p id="turn-summary-note" class="text-xs text-[#5a6b63] mb-5"></p>
+      <button id="next-turn-btn" type="button"
+        class="w-full py-3.5 px-5 rounded-2xl bg-[#2f6f4e] hover:bg-[#24593d] text-white font-bold text-base transition">
+        Siguiente turno →
+      </button>
+      <p id="guest-next-turn-wait" class="hidden text-xs font-semibold text-[#5a6b63] py-2">
+        Esperando al anfitrión para el siguiente turno...
+      </p>
+    </div>
+  </div>
+
+  <!-- MODAL: PUNTAJES / FIN DE PARTIDA -->
+  <div id="scores-modal" class="hidden fixed inset-0 z-40 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl border border-[#e9e2d6] shadow-xl p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 id="scores-modal-title" class="text-xl font-extrabold text-[#25302b]">Tabla de puntajes</h3>
+          <p id="scores-modal-subtitle" class="text-xs text-[#5a6b63]">+1 punto al dibujante y +1 a quien adivina</p>
+        </div>
+        <button id="close-scores-btn" type="button"
+          class="w-9 h-9 rounded-xl bg-[#f5f0e8] hover:bg-[#eae1d3] flex items-center justify-center font-bold text-sm">
+          ✕
+        </button>
+      </div>
+      <div id="scores-list" class="space-y-2 mb-5"></div>
+      <div class="flex gap-2">
+        <button id="finish-game-now-btn" type="button"
+          class="flex-1 py-2.5 px-4 rounded-xl bg-[#fde9df] hover:bg-[#fad8c7] text-[#7c3721] text-sm font-semibold transition">
+          Finalizar partida
+        </button>
+        <button id="play-again-btn" type="button"
+          class="hidden flex-1 py-3 px-4 rounded-xl bg-[#2f6f4e] hover:bg-[#24593d] text-white text-sm font-bold transition">
+          Jugar de nuevo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EXPLORAR LAS 100 PALABRAS -->
+  <div id="words-modal" class="hidden fixed inset-0 z-50 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl max-h-[85dvh] bg-white rounded-3xl border border-[#e9e2d6] shadow-xl flex flex-col overflow-hidden animate-pop">
+      <div class="p-4 sm:p-5 border-b border-[#ece5d9] flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-[#25302b]">Banco de palabras misioneras</h3>
+          <p id="words-count-subtitle" class="text-xs text-[#5a6b63]">100 palabras listas para dibujar</p>
+        </div>
+        <button id="close-words-modal-btn" type="button"
+          class="w-9 h-9 rounded-xl bg-[#f5f0e8] hover:bg-[#eae1d3] flex items-center justify-center font-bold text-sm">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-3 sm:p-4 border-b border-[#f2ece1] bg-[#fdfaf5] flex flex-wrap gap-2 items-center">
+        <input id="words-search-input" type="text" placeholder="Buscar palabra..."
+          class="flex-1 min-w-[160px] h-9 px-3 rounded-xl bg-white border border-[#dcd4c7] text-sm focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]" />
+        <select id="words-filter-select" class="h-9 px-2.5 rounded-xl bg-white border border-[#dcd4c7] text-xs font-semibold">
+          <option value="Todas">Todas las categorías</option>
+          <option value="Comidas y Bebidas">Comidas y Bebidas</option>
+          <option value="Fauna">Fauna</option>
+          <option value="Flora y Naturaleza">Flora y Naturaleza</option>
+          <option value="Lugares">Lugares</option>
+          <option value="Cultura y Leyendas">Cultura y Leyendas</option>
+        </select>
+      </div>
+
+      <div id="words-grid" class="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+
+      <div class="p-3 sm:p-4 border-t border-[#ece5d9] bg-[#fdfaf5]">
+        <form id="add-custom-word-form" class="flex flex-wrap sm:flex-nowrap gap-2">
+          <input id="custom-word-input" type="text" maxlength="40" placeholder="Agregá una palabra propia (ej: Salto Berrondo)..."
+            class="flex-1 h-9 px-3 rounded-xl bg-white border border-[#dcd4c7] text-sm focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]" />
+          <button type="submit"
+            class="h-9 px-4 rounded-xl bg-[#2f6f4e] hover:bg-[#24593d] text-white text-xs font-bold shrink-0">
+            + Agregar
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMACIÓN SIMPLE -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-[#25302b]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-white rounded-3xl border border-[#e9e2d6] shadow-xl p-5 text-center animate-pop">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-[#25302b]">¿Salir de la partida?</h3>
+      <p id="confirm-text" class="text-sm text-[#5a6b63] mt-1 mb-4">Se perderá el progreso actual.</p>
+      <div class="flex gap-2">
+        <button id="confirm-cancel-btn" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-[#f5f0e8] hover:bg-[#eae1d3] text-sm font-semibold text-[#4a5b53]">
+          Cancelar
+        </button>
+        <button id="confirm-ok-btn" type="button"
+          class="flex-1 py-2.5 rounded-xl bg-[#c9533c] hover:bg-[#b0442f] text-sm font-bold text-white">
+          Salir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 100 PALABRAS DE MISIONES (conocidas y dibujables)
+      // ============================================================
+      const BASE_WORDS = [
+        // Comidas y Bebidas (20)
+        { word: 'Mate', category: 'Comidas y Bebidas' },
+        { word: 'Tereré', category: 'Comidas y Bebidas' },
+        { word: 'Chipa', category: 'Comidas y Bebidas' },
+        { word: 'Mbejú', category: 'Comidas y Bebidas' },
+        { word: 'Sopa paraguaya', category: 'Comidas y Bebidas' },
+        { word: 'Reviro', category: 'Comidas y Bebidas' },
+        { word: 'Mandioca', category: 'Comidas y Bebidas' },
+        { word: 'Caburé', category: 'Comidas y Bebidas', aliases: ['chipa al palo', 'chipa cabure'] },
+        { word: 'Rapadura', category: 'Comidas y Bebidas' },
+        { word: 'Torta frita', category: 'Comidas y Bebidas' },
+        { word: 'Empanada', category: 'Comidas y Bebidas' },
+        { word: 'Asado', category: 'Comidas y Bebidas' },
+        { word: 'Guiso carrero', category: 'Comidas y Bebidas', aliases: ['guiso'] },
+        { word: 'Locro', category: 'Comidas y Bebidas' },
+        { word: 'Choclo', category: 'Comidas y Bebidas' },
+        { word: 'Mamón', category: 'Comidas y Bebidas', aliases: ['papaya'] },
+        { word: 'Mango', category: 'Comidas y Bebidas' },
+        { word: 'Pomelo', category: 'Comidas y Bebidas' },
+        { word: 'Coquito de pindó', category: 'Comidas y Bebidas', aliases: ['pindo', 'coquito'] },
+        { word: 'Mate cocido', category: 'Comidas y Bebidas' },
+
+        // Fauna (22)
+        { word: 'Yaguareté', category: 'Fauna', aliases: ['jaguar'] },
+        { word: 'Tucán', category: 'Fauna' },
+        { word: 'Coatí', category: 'Fauna' },
+        { word: 'Carpincho', category: 'Fauna' },
+        { word: 'Mono caí', category: 'Fauna', aliases: ['mono'] },
+        { word: 'Yacaré', category: 'Fauna' },
+        { word: 'Tapir', category: 'Fauna', aliases: ['anta'] },
+        { word: 'Oso hormiguero', category: 'Fauna' },
+        { word: 'Mariposa azul', category: 'Fauna', aliases: ['mariposa', 'morpho'] },
+        { word: 'Colibrí', category: 'Fauna', aliases: ['picaflor'] },
+        { word: 'Tatú', category: 'Fauna', aliases: ['mulita', 'armadillo'] },
+        { word: 'Dorado', category: 'Fauna', aliases: ['pez dorado'] },
+        { word: 'Surubí', category: 'Fauna' },
+        { word: 'Pacú', category: 'Fauna' },
+        { word: 'Urraca', category: 'Fauna' },
+        { word: 'Hornero', category: 'Fauna' },
+        { word: 'Puma', category: 'Fauna' },
+        { word: 'Lagarto overo', category: 'Fauna', aliases: ['lagarto'] },
+        { word: 'Yarará', category: 'Fauna', aliases: ['vibora', 'serpiente'] },
+        { word: 'Chicharra', category: 'Fauna', aliases: ['cigarra'] },
+        { word: 'Luciérnaga', category: 'Fauna', aliases: ['bicho de luz'] },
+        { word: 'Mosquito', category: 'Fauna' },
+
+        // Flora y Naturaleza (18)
+        { word: 'Yerba mate', category: 'Flora y Naturaleza', aliases: ['planta de yerba'] },
+        { word: 'Lapacho rosado', category: 'Flora y Naturaleza', aliases: ['lapacho'] },
+        { word: 'Araucaria', category: 'Flora y Naturaleza', aliases: ['pino parana'] },
+        { word: 'Orquídea', category: 'Flora y Naturaleza' },
+        { word: 'Tacuara', category: 'Flora y Naturaleza', aliases: ['bambu'] },
+        { word: 'Palmera pindó', category: 'Flora y Naturaleza', aliases: ['palmera'] },
+        { word: 'Helecho gigante', category: 'Flora y Naturaleza', aliases: ['chachi', 'helecho'] },
+        { word: 'Ceibo', category: 'Flora y Naturaleza', aliases: ['flor de ceibo'] },
+        { word: 'Caña de azúcar', category: 'Flora y Naturaleza', aliases: ['cana'] },
+        { word: 'Planta de tabaco', category: 'Flora y Naturaleza', aliases: ['tabaco'] },
+        { word: 'Plantación de té', category: 'Flora y Naturaleza', aliases: ['te', 'teal'] },
+        { word: 'Selva misionera', category: 'Flora y Naturaleza', aliases: ['selva', 'monte'] },
+        { word: 'Tierra colorada', category: 'Flora y Naturaleza' },
+        { word: 'Arroyo', category: 'Flora y Naturaleza' },
+        { word: 'Salto de agua', category: 'Flora y Naturaleza', aliases: ['cascada', 'salto'] },
+        { word: 'Piedra amatista', category: 'Flora y Naturaleza', aliases: ['amatista', 'piedra preciosa'] },
+        { word: 'Lluvia tropical', category: 'Flora y Naturaleza', aliases: ['lluvia', 'tormenta'] },
+        { word: 'Arcoíris', category: 'Flora y Naturaleza' },
+
+        // Lugares (20)
+        { word: 'Cataratas del Iguazú', category: 'Lugares', aliases: ['cataratas', 'iguazu'] },
+        { word: 'Garganta del Diablo', category: 'Lugares' },
+        { word: 'Ruinas de San Ignacio', category: 'Lugares', aliases: ['san ignacio', 'ruinas'] },
+        { word: 'Saltos del Moconá', category: 'Lugares', aliases: ['mocona'] },
+        { word: 'Salto Encantado', category: 'Lugares' },
+        { word: 'Costanera de Posadas', category: 'Lugares', aliases: ['costanera'] },
+        { word: 'Puente Internacional', category: 'Lugares', aliases: ['puente posadas encarnacion', 'puente'] },
+        { word: 'Río Paraná', category: 'Lugares', aliases: ['parana'] },
+        { word: 'Río Uruguay', category: 'Lugares' },
+        { word: 'Cruz de Santa Ana', category: 'Lugares', aliases: ['santa ana'] },
+        { word: 'Parque de las Naciones', category: 'Lugares', aliases: ['obera'] },
+        { word: 'Minas de Wanda', category: 'Lugares', aliases: ['wanda'] },
+        { word: 'Tren Ecológico', category: 'Lugares', aliases: ['tren de la selva', 'tren'] },
+        { word: 'Lancha en Iguazú', category: 'Lugares', aliases: ['lancha', 'gomon'] },
+        { word: 'Ruta 12', category: 'Lugares', aliases: ['ruta doce'] },
+        { word: 'Ruta 14', category: 'Lugares', aliases: ['ruta catorce'] },
+        { word: 'Bandera de Misiones', category: 'Lugares' },
+        { word: 'Escudo de Misiones', category: 'Lugares' },
+        { word: 'Chacra', category: 'Lugares' },
+        { word: 'Secadero de yerba', category: 'Lugares', aliases: ['secadero'] },
+
+        // Cultura y Leyendas (20)
+        { word: 'Pombero', category: 'Cultura y Leyendas' },
+        { word: 'Yasí Yateré', category: 'Cultura y Leyendas', aliases: ['yasi yatere'] },
+        { word: 'Kurupí', category: 'Cultura y Leyendas', aliases: ['curupi'] },
+        { word: 'Lobisón', category: 'Cultura y Leyendas', aliases: ['lobizon'] },
+        { word: 'Arco y flecha', category: 'Cultura y Leyendas', aliases: ['guarani'] },
+        { word: 'Canoa', category: 'Cultura y Leyendas' },
+        { word: 'Acordeón', category: 'Cultura y Leyendas', aliases: ['verdulera'] },
+        { word: 'Guitarra', category: 'Cultura y Leyendas' },
+        { word: 'Chamamé', category: 'Cultura y Leyendas' },
+        { word: 'Guampa', category: 'Cultura y Leyendas', aliases: ['vaso de terere'] },
+        { word: 'Bombilla', category: 'Cultura y Leyendas' },
+        { word: 'Termo', category: 'Cultura y Leyendas' },
+        { word: 'Pava', category: 'Cultura y Leyendas' },
+        { word: 'Sombrero de paja', category: 'Cultura y Leyendas', aliases: ['sombrero'] },
+        { word: 'Machete', category: 'Cultura y Leyendas' },
+        { word: 'Hamaca paraguaya', category: 'Cultura y Leyendas', aliases: ['hamaca'] },
+        { word: 'Reposera', category: 'Cultura y Leyendas', aliases: ['silleta'] },
+        { word: 'Bota de goma', category: 'Cultura y Leyendas', aliases: ['botas'] },
+        { word: 'Paraguas', category: 'Cultura y Leyendas' },
+        { word: 'Fogón', category: 'Cultura y Leyendas', aliases: ['fogata'] }
+      ];
+
+      const PALETTE_COLORS = [
+        { hex: '#25302b', name: 'Negro' },
+        { hex: '#ffffff', name: 'Blanco' },
+        { hex: '#b84a39', name: 'Tierra colorada' },
+        { hex: '#ef6c4d', name: 'Naranja' },
+        { hex: '#f4c542', name: 'Amarillo' },
+        { hex: '#2f7a4d', name: 'Verde selva' },
+        { hex: '#7cc47f', name: 'Verde claro' },
+        { hex: '#4ea8de', name: 'Celeste río' },
+        { hex: '#2b59c3', name: 'Azul' },
+        { hex: '#b565a7', name: 'Lapacho' },
+        { hex: '#8d5b4c', name: 'Marrón' },
+        { hex: '#f29cb8', name: 'Rosa' }
+      ];
+
+      const PEER_PREFIX = 'pinturillo-mis-';
+
+      // ============================================================
+      // ESTADO DE LA APLICACIÓN
+      // ============================================================
+      let customWords = [];
+      try {
+        const saved = localStorage.getItem('pinturillo_misionero_custom_words');
+        if (saved) customWords = JSON.parse(saved);
+      } catch (_) {}
+
+      let savedOnlineName = '';
+      try {
+        savedOnlineName = localStorage.getItem('pinturillo_misionero_name') || '';
+      } catch (_) {}
+
+      const state = {
+        mode: 'online', // 'local' | 'online'
+        soundEnabled: true,
+        players: [
+          { id: 'local-1', name: 'Equipo 1', score: 0 },
+          { id: 'local-2', name: 'Equipo 2', score: 0 }
+        ],
+        nextPlayerId: 3,
+        turnDuration: 60,
+        totalRounds: 3,
+        selectedCategory: 'Todas',
+
+        // Estado en partida
+        inGame: false,
+        currentRound: 1,
+        currentPlayerIndex: 0,
+        usedWords: new Set(),
+        currentWordObj: null,
+        maskedWordPattern: '',
+        wordVisible: false,
+        revealedIndices: new Set(),
+        timeLeft: 60,
+        timerId: null,
+        turnActive: false,
+
+        // Online (PeerJS WebRTC)
+        peer: null,
+        isHost: false,
+        roomCode: '',
+        myId: '',
+        myName: savedOnlineName,
+        hostConn: null,
+        guestConns: new Map(), // peerId -> DataConnection
+        guessedIdsThisTurn: new Set(),
+        iGuessedThisTurn: false,
+
+        // Dibujo
+        tool: 'pen',
+        color: '#25302b',
+        brushSize: 9,
+        isDrawing: false,
+        lastX: 0,
+        lastY: 0,
+        undoStack: [],
+        maxUndo: 25
+      };
+
+      // ============================================================
+      // AUDIO SINTETIZADO (Web Audio API)
+      // ============================================================
+      let audioCtx = null;
+
+      function ensureAudio() {
+        if (!state.soundEnabled) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.08, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function playSound(kind) {
+        if (!state.soundEnabled) return;
+        if (kind === 'click') {
+          playTone(520, 0.06, 'sine', 0.05);
+        } else if (kind === 'tick') {
+          playTone(740, 0.05, 'triangle', 0.04);
+        } else if (kind === 'success') {
+          playTone(523.25, 0.12, 'sine', 0.09, 0);
+          playTone(659.25, 0.12, 'sine', 0.09, 0.1);
+          playTone(783.99, 0.22, 'sine', 0.1, 0.2);
+        } else if (kind === 'timeout') {
+          playTone(340, 0.18, 'sawtooth', 0.05, 0);
+          playTone(260, 0.28, 'sawtooth', 0.05, 0.18);
+        } else if (kind === 'hint') {
+          playTone(620, 0.09, 'sine', 0.06, 0);
+          playTone(820, 0.12, 'sine', 0.06, 0.08);
+        }
+      }
+
+      // ============================================================
+      // UTILIDADES
+      // ============================================================
+      function normalizeText(str) {
+        return String(str || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 5; i++) {
+          out += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return out;
+      }
+
+      function getAllWords() {
+        return [...BASE_WORDS, ...customWords];
+      }
+
+      function getFilteredPool() {
+        const all = getAllWords();
+        if (state.selectedCategory === 'Todas') return all;
+        return all.filter(w => w.category === state.selectedCategory);
+      }
+
+      function pickThreeWords() {
+        let pool = getFilteredPool().filter(w => !state.usedWords.has(w.word));
+        if (pool.length < 3) {
+          state.usedWords.clear();
+          pool = [...getFilteredPool()];
+        }
+        const shuffled = [...pool].sort(() => Math.random() - 0.5);
+        return shuffled.slice(0, 3);
+      }
+
+      function isMyTurnToDraw() {
+        if (state.mode === 'local') return true;
+        const current = state.players[state.currentPlayerIndex];
+        return Boolean(current && current.id === state.myId);
+      }
+
+      function buildMaskedPattern(word, revealedSet) {
+        return Array.from(word)
+          .map((ch, idx) => (ch === ' ' ? ' ' : (revealedSet.has(idx) ? ch : '_')))
+          .join('');
+      }
+
+      function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('hidden');
+        }, 2200);
+      }
+
+      function setOnlineStatus(msg, isError = false) {
+        const box = document.getElementById('online-status-box');
+        if (!msg) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.textContent = msg;
+        box.className = isError
+          ? 'mb-4 p-3 rounded-2xl bg-[#fde9df] border border-[#f3c4ae] text-xs font-semibold text-[#8a381f] text-center'
+          : 'mb-4 p-3 rounded-2xl bg-[#fef6d8] border border-[#f2df9b] text-xs font-medium text-[#7a5b0c] text-center';
+        box.classList.remove('hidden');
+      }
+
+      function updateSoundIcons() {
+        const icon = state.soundEnabled ? '🔊' : '🔇';
+        document.getElementById('setup-sound-icon').textContent = icon;
+        document.getElementById('game-sound-icon').textContent = icon;
+      }
+
+      // ============================================================
+      // CHAT ONLINE
+      // ============================================================
+      function clearChat() {
+        document.getElementById('chat-messages').innerHTML = '';
+      }
+
+      function appendChatMessage(sender, text, variant = 'normal') {
+        const box = document.getElementById('chat-messages');
+        const row = document.createElement('div');
+        if (variant === 'success') {
+          row.className = 'px-2.5 py-1.5 rounded-xl bg-[#e4f1e8] text-[#215135] font-bold';
+          row.textContent = `🎉 ${text}`;
+        } else if (variant === 'system') {
+          row.className = 'px-2 py-1 rounded-lg bg-[#fdfaf5] text-[#6d7d75] italic';
+          row.textContent = text;
+        } else {
+          row.className = 'px-2 py-1 rounded-lg bg-[#f8f5ef] text-[#25302b] break-words';
+          const strong = document.createElement('strong');
+          strong.textContent = `${sender}: `;
+          row.appendChild(strong);
+          row.appendChild(document.createTextNode(text));
+        }
+        box.appendChild(row);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function updateOnlineGuessedCounter() {
+        const totalGuessers = Math.max(0, state.players.length - 1);
+        document.getElementById('online-guessed-counter').textContent =
+          `${state.guessedIdsThisTurn.size}/${totalGuessers}`;
+      }
+
+      // ============================================================
+      // RED P2P ONLINE (PeerJS WebRTC)
+      // ============================================================
+      function cleanupPeer() {
+        stopTimer();
+        state.guestConns.forEach(conn => {
+          try { conn.close(); } catch (_) {}
+        });
+        state.guestConns.clear();
+        if (state.hostConn) {
+          try { state.hostConn.close(); } catch (_) {}
+          state.hostConn = null;
+        }
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (_) {}
+          state.peer = null;
+        }
+        state.isHost = false;
+        state.roomCode = '';
+        state.myId = '';
+      }
+
+      function sendToHost(payload) {
+        if (state.hostConn && state.hostConn.open) {
+          state.hostConn.send(payload);
+        }
+      }
+
+      function broadcast(payload, excludePeerId = null) {
+        state.guestConns.forEach((conn, peerId) => {
+          if (peerId !== excludePeerId && conn.open) {
+            conn.send(payload);
+          }
+        });
+      }
+
+      function broadcastLobbyState() {
+        if (!state.isHost) return;
+        const payload = {
+          type: 'lobby_state',
+          players: state.players,
+          turnDuration: state.turnDuration,
+          totalRounds: state.totalRounds,
+          selectedCategory: state.selectedCategory
+        };
+        broadcast(payload);
+        renderLobbyUI();
+      }
+
+      function createOnlineRoom() {
+        const nameInput = document.getElementById('online-name-input');
+        const name = nameInput.value.trim() || 'Anfitrión';
+        state.myName = name;
+        try { localStorage.setItem('pinturillo_misionero_name', name); } catch (_) {}
+
+        if (typeof window.Peer === 'undefined') {
+          setOnlineStatus('No se pudo cargar el módulo de red online. Abrí este HTML con conexión a internet o desde GitHub Pages.', true);
+          return;
+        }
+
+        cleanupPeer();
+        state.mode = 'online';
+        state.isHost = true;
+        state.roomCode = generateRoomCode();
+        setOnlineStatus(`Creando sala ${state.roomCode}...`);
+
+        const peerId = PEER_PREFIX + state.roomCode;
+        const peer = new window.Peer(peerId);
+        state.peer = peer;
+
+        peer.on('open', (id) => {
+          state.myId = id;
+          state.players = [{ id, name: state.myName, score: 0, isHost: true }];
+          setOnlineStatus('');
+          openLobbyView();
+        });
+
+        peer.on('connection', (conn) => {
+          conn.on('open', () => {
+            state.guestConns.set(conn.peer, conn);
+          });
+          conn.on('data', (data) => {
+            handleHostReceivedMessage(conn, data);
+          });
+          conn.on('close', () => {
+            handleGuestDisconnected(conn.peer);
+          });
+          conn.on('error', () => {
+            handleGuestDisconnected(conn.peer);
+          });
+        });
+
+        peer.on('error', (err) => {
+          setOnlineStatus(`No se pudo abrir la sala online (${err.type || 'error de red'}). Probá de nuevo o usá el modo en un dispositivo.`, true);
+        });
+      }
+
+      function joinOnlineRoom() {
+        const nameInput = document.getElementById('online-name-input');
+        const codeInput = document.getElementById('join-code-input');
+        const name = nameInput.value.trim() || 'Jugador';
+        const code = codeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+        if (code.length < 4) {
+          setOnlineStatus('Ingresá un código de sala válido (5 caracteres).', true);
+          return;
+        }
+
+        state.myName = name;
+        try { localStorage.setItem('pinturillo_misionero_name', name); } catch (_) {}
+
+        if (typeof window.Peer === 'undefined') {
+          setOnlineStatus('No se pudo cargar el módulo de red online. Verificá tu conexión.', true);
+          return;
+        }
+
+        cleanupPeer();
+        state.mode = 'online';
+        state.isHost = false;
+        state.roomCode = code;
+        setOnlineStatus(`Conectando a la sala ${code}...`);
+
+        const peer = new window.Peer();
+        state.peer = peer;
+
+        peer.on('open', (id) => {
+          state.myId = id;
+          const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+          state.hostConn = conn;
+
+          const timeout = setTimeout(() => {
+            if (!conn.open) {
+              setOnlineStatus(`No se encontró la sala "${code}". Revisá el código o pedile al anfitrión que cree la sala primero.`, true);
+              cleanupPeer();
+            }
+          }, 9000);
+
+          conn.on('open', () => {
+            clearTimeout(timeout);
+            setOnlineStatus('');
+            conn.send({ type: 'join', name: state.myName });
+            openLobbyView();
+          });
+
+          conn.on('data', (data) => {
+            handleGuestReceivedMessage(data);
+          });
+
+          conn.on('close', () => {
+            showToast('Se desconectó el anfitrión de la sala');
+            if (state.inGame) {
+              document.getElementById('lobby-conn-badge').textContent = '🔴 Desconectado';
+            } else {
+              setOnlineStatus('La sala se cerró.', true);
+              leaveToSetup();
+            }
+          });
+
+          conn.on('error', () => {
+            clearTimeout(timeout);
+            setOnlineStatus(`Error al conectar con la sala "${code}".`, true);
+          });
+        });
+
+        peer.on('error', (err) => {
+          setOnlineStatus(`No se pudo conectar (${err.type || 'error de red'}). Verificá el código.`, true);
+        });
+      }
+
+      function handleGuestDisconnected(peerId) {
+        if (!state.guestConns.has(peerId)) return;
+        state.guestConns.delete(peerId);
+        const departed = state.players.find(p => p.id === peerId);
+        state.players = state.players.filter(p => p.id !== peerId);
+        if (!state.inGame) {
+          broadcastLobbyState();
+        } else if (departed) {
+          const msg = `${departed.name} salió de la sala.`;
+          appendChatMessage('', msg, 'system');
+          broadcast({ type: 'chat', sender: '', text: msg, variant: 'system' });
+          broadcast({ type: 'players_update', players: state.players });
+          updateOnlineGuessedCounter();
+        }
+      }
+
+      // Mensajes que recibe el ANFITRIÓN desde invitados
+      function handleHostReceivedMessage(conn, msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'join') {
+          if (state.inGame) {
+            conn.send({ type: 'join_rejected', reason: 'La partida ya comenzó.' });
+            return;
+          }
+          if (state.players.length >= 10) {
+            conn.send({ type: 'join_rejected', reason: 'La sala está llena (máx. 10).' });
+            return;
+          }
+          const cleanName = String(msg.name || 'Jugador').slice(0, 20);
+          if (!state.players.some(p => p.id === conn.peer)) {
+            state.players.push({ id: conn.peer, name: cleanName, score: 0, isHost: false });
+          }
+          playSound('click');
+          broadcastLobbyState();
+        } else if (msg.type === 'word_chosen') {
+          const currentDrawer = state.players[state.currentPlayerIndex];
+          if (currentDrawer && currentDrawer.id === conn.peer && msg.wordObj) {
+            hostStartOnlineTurn(msg.wordObj);
+          }
+        } else if (msg.type === 'reroll_request') {
+          const currentDrawer = state.players[state.currentPlayerIndex];
+          if (currentDrawer && currentDrawer.id === conn.peer) {
+            conn.send({ type: 'word_choices', choices: pickThreeWords() });
+          }
+        } else if (msg.type === 'draw_op') {
+          const currentDrawer = state.players[state.currentPlayerIndex];
+          if (currentDrawer && currentDrawer.id === conn.peer && state.turnActive) {
+            applyRemoteDrawOp(msg.op);
+            broadcast({ type: 'draw_op', op: msg.op }, conn.peer);
+          }
+        } else if (msg.type === 'hint_request') {
+          const currentDrawer = state.players[state.currentPlayerIndex];
+          if (currentDrawer && currentDrawer.id === conn.peer && state.turnActive) {
+            giveHint();
+          }
+        } else if (msg.type === 'skip_request') {
+          const currentDrawer = state.players[state.currentPlayerIndex];
+          if (currentDrawer && currentDrawer.id === conn.peer && state.turnActive) {
+            hostEndOnlineTurn('skipped');
+          }
+        } else if (msg.type === 'guess') {
+          hostProcessOnlineGuess(conn.peer, msg.text);
+        }
+      }
+
+      // Mensajes que recibe un INVITADO desde el anfitrión
+      function handleGuestReceivedMessage(msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'join_rejected') {
+          setOnlineStatus(msg.reason || 'No se pudo entrar a la sala.', true);
+          cleanupPeer();
+          leaveToSetup();
+        } else if (msg.type === 'lobby_state') {
+          state.players = msg.players;
+          state.turnDuration = msg.turnDuration;
+          state.totalRounds = msg.totalRounds;
+          state.selectedCategory = msg.selectedCategory;
+          renderLobbyUI();
+        } else if (msg.type === 'players_update') {
+          state.players = msg.players;
+          updateOnlineGuessedCounter();
+        } else if (msg.type === 'game_started') {
+          state.players = msg.players;
+          state.turnDuration = msg.turnDuration;
+          state.totalRounds = msg.totalRounds;
+          state.selectedCategory = msg.selectedCategory;
+          state.inGame = true;
+          clearChat();
+          enterGameViewUI();
+        } else if (msg.type === 'choosing_word') {
+          state.currentRound = msg.currentRound;
+          state.currentPlayerIndex = msg.currentPlayerIndex;
+          state.players = msg.players;
+          state.turnActive = false;
+          state.currentWordObj = null;
+          state.maskedWordPattern = '';
+          state.guessedIdsThisTurn.clear();
+          state.iGuessedThisTurn = false;
+          document.getElementById('turn-summary-modal').classList.add('hidden');
+          document.getElementById('scores-modal').classList.add('hidden');
+          resizeCanvas(false);
+          clearCanvas(false);
+          updateHeaderUI();
+          updateOnlineRoleUI();
+          updateOnlineGuessedCounter();
+          renderWordDisplay();
+
+          if (!isMyTurnToDraw()) {
+            const drawer = state.players[state.currentPlayerIndex];
+            document.getElementById('online-waiting-text').textContent =
+              `${drawer ? drawer.name : 'El dibujante'} está eligiendo palabra...`;
+            document.getElementById('online-waiting-overlay').classList.remove('hidden');
+          }
+        } else if (msg.type === 'word_choices') {
+          document.getElementById('online-waiting-overlay').classList.add('hidden');
+          openOnlineChoicesModal(msg.choices);
+        } else if (msg.type === 'turn_started') {
+          state.currentRound = msg.currentRound;
+          state.currentPlayerIndex = msg.currentPlayerIndex;
+          state.turnActive = true;
+          state.timeLeft = msg.timeLeft;
+          state.maskedWordPattern = msg.maskedPattern;
+          state.currentWordObj = msg.secretWordObj || { word: '', category: msg.category };
+          state.wordVisible = Boolean(msg.secretWordObj);
+          state.guessedIdsThisTurn.clear();
+          state.iGuessedThisTurn = false;
+
+          document.getElementById('online-waiting-overlay').classList.add('hidden');
+          document.getElementById('choose-word-modal').classList.add('hidden');
+          resizeCanvas(false);
+          clearCanvas(false);
+          updateHeaderUI();
+          updateOnlineRoleUI();
+          updateOnlineGuessedCounter();
+          renderWordDisplay();
+          updateTimerUI();
+          if (isMyTurnToDraw()) {
+            showToast('¡Te toca dibujar!');
+          } else {
+            showToast('¡A adivinar en el chat!');
+          }
+        } else if (msg.type === 'timer_tick') {
+          state.timeLeft = msg.timeLeft;
+          updateTimerUI();
+          if (state.timeLeft > 0 && state.timeLeft <= 10) playSound('tick');
+        } else if (msg.type === 'hint_update') {
+          state.maskedWordPattern = msg.maskedPattern;
+          renderWordDisplay();
+          playSound('hint');
+          showToast('¡Nueva pista revelada!');
+        } else if (msg.type === 'draw_op') {
+          applyRemoteDrawOp(msg.op);
+        } else if (msg.type === 'chat') {
+          appendChatMessage(msg.sender, msg.text, msg.variant || 'normal');
+          if (msg.variant === 'success') playSound('success');
+        } else if (msg.type === 'guess_correct_ack') {
+          state.iGuessedThisTurn = true;
+          state.players = msg.players;
+          state.guessedIdsThisTurn = new Set(msg.guessedIds);
+          updateOnlineGuessedCounter();
+          updateOnlineRoleUI();
+          playSound('success');
+        } else if (msg.type === 'guessed_update') {
+          state.players = msg.players;
+          state.guessedIdsThisTurn = new Set(msg.guessedIds);
+          updateOnlineGuessedCounter();
+        } else if (msg.type === 'turn_ended') {
+          state.turnActive = false;
+          state.players = msg.players;
+          state.currentWordObj = { word: msg.word, category: msg.category };
+          showTurnSummaryModal(msg.reason, msg.note, msg.isLastTurn);
+        } else if (msg.type === 'game_over') {
+          state.players = msg.players;
+          document.getElementById('turn-summary-modal').classList.add('hidden');
+          openScoresModal(true);
+        }
+      }
+
+      // ============================================================
+      // LOBBY UI
+      // ============================================================
+      function openLobbyView() {
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('game-view').classList.add('hidden');
+        document.getElementById('lobby-view').classList.remove('hidden');
+        renderLobbyUI();
+      }
+
+      function renderLobbyUI() {
+        document.getElementById('lobby-room-code').textContent = state.roomCode || '-----';
+        document.getElementById('lobby-role-subtitle').textContent = state.isHost
+          ? 'Sos el anfitrión · Compartí el código o enlace'
+          : 'Conectado a la sala · Esperando inicio';
+        document.getElementById('lobby-player-count').textContent =
+          state.players.length === 1 ? '1 jugador' : `${state.players.length} jugadores`;
+
+        const list = document.getElementById('lobby-players-list');
+        list.innerHTML = '';
+        state.players.forEach(p => {
+          const item = document.createElement('div');
+          item.className = 'flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#fdfaf5] border border-[#ece5d9]';
+          const isMe = p.id === state.myId;
+          item.innerHTML = `
+            <span class="font-bold text-sm text-[#25302b] truncate">${p.name}${isMe ? ' (Vos)' : ''}</span>
+            <span class="text-xs font-semibold ${p.isHost ? 'text-[#7a5b0c]' : 'text-[#5a6b63]'}">${p.isHost ? '👑 Anfitrión' : 'Listo'}</span>
+          `;
+          list.appendChild(item);
+        });
+
+        const settingsWrap = document.getElementById('lobby-host-settings');
+        const startBtn = document.getElementById('start-online-game-btn');
+        const waitMsg = document.getElementById('lobby-guest-wait-msg');
+
+        document.getElementById('online-time-select').value = String(state.turnDuration);
+        document.getElementById('online-rounds-select').value = String(state.totalRounds);
+        document.getElementById('online-category-select').value = state.selectedCategory;
+
+        if (state.isHost) {
+          settingsWrap.querySelectorAll('select').forEach(s => { s.disabled = false; });
+          startBtn.classList.remove('hidden');
+          startBtn.disabled = state.players.length < 2;
+          startBtn.textContent = state.players.length < 2
+            ? 'Esperando al menos 2 jugadores...'
+            : `Empezar partida online (${state.players.length} jugadores)`;
+          waitMsg.classList.add('hidden');
+        } else {
+          settingsWrap.querySelectorAll('select').forEach(s => { s.disabled = true; });
+          startBtn.classList.add('hidden');
+          waitMsg.classList.remove('hidden');
+        }
+      }
+
+      // ============================================================
+      // CONFIGURACIÓN DE JUGADORES (MODO LOCAL)
+      // ============================================================
+      function renderPlayersSetup() {
+        const container = document.getElementById('players-list');
+        container.innerHTML = '';
+        state.players.forEach((p, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `
+            <span class="w-7 h-7 rounded-xl bg-[#e4f1e8] text-[#24593b] text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+            <input type="text" maxlength="24" value="${p.name.replace(/"/g, '&quot;')}" data-player-id="${p.id}"
+              class="player-name-input flex-1 h-10 px-3 rounded-xl bg-[#fdfaf5] border border-[#dcd4c7] text-sm font-medium text-[#25302b] focus:outline-none focus:ring-2 focus:ring-[#9cc9ac]" />
+            ${state.players.length > 1 ? `
+              <button type="button" data-remove-id="${p.id}" title="Quitar"
+                class="remove-player-btn w-10 h-10 rounded-xl bg-[#fde9df] hover:bg-[#fad8c7] text-[#8a381f] text-sm font-bold shrink-0 transition">
+                ✕
+              </button>
+            ` : ''}
+          `;
+          container.appendChild(row);
+        });
+
+        container.querySelectorAll('.player-name-input').forEach(input => {
+          input.addEventListener('input', (e) => {
+            const id = e.target.dataset.playerId;
+            const player = state.players.find(pl => String(pl.id) === String(id));
+            if (player) player.name = e.target.value;
+          });
+        });
+
+        container.querySelectorAll('.remove-player-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            const id = e.currentTarget.dataset.removeId;
+            state.players = state.players.filter(pl => String(pl.id) !== String(id));
+            playSound('click');
+            renderPlayersSetup();
+          });
+        });
+
+        const addBtn = document.getElementById('add-player-btn');
+        addBtn.classList.toggle('hidden', state.players.length >= 6);
+      }
+
+      // ============================================================
+      // MOTOR DE LIENZO (CANVAS + SINCRONIZACIÓN NORMALIZADA)
+      // ============================================================
+      const canvas = document.getElementById('draw-canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+
+      function fillCanvasWhite() {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      function resizeCanvas(preserveDrawing = true) {
+        const rect = canvasWrapper.getBoundingClientRect();
+        const newW = Math.max(240, Math.floor(rect.width));
+        const newH = Math.max(180, Math.floor(rect.height));
+
+        if (canvas.width === newW && canvas.height === newH) return;
+
+        let snapshot = null;
+        if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
+          snapshot = document.createElement('canvas');
+          snapshot.width = canvas.width;
+          snapshot.height = canvas.height;
+          snapshot.getContext('2d').drawImage(canvas, 0, 0);
+        }
+
+        canvas.width = newW;
+        canvas.height = newH;
+        fillCanvasWhite();
+
+        if (snapshot) {
+          ctx.drawImage(snapshot, 0, 0, newW, newH);
+        }
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+      }
+
+      function saveUndoState() {
+        if (canvas.width <= 0 || canvas.height <= 0) return;
+        try {
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          state.undoStack.push(data);
+          if (state.undoStack.length > state.maxUndo) {
+            state.undoStack.shift();
+          }
+        } catch (_) {}
+      }
+
+      function undoStroke() {
+        if (!isMyTurnToDraw()) return;
+        if (state.undoStack.length === 0) {
+          showToast('No hay trazos para deshacer');
+          return;
+        }
+        const prev = state.undoStack.pop();
+        if (prev.width === canvas.width && prev.height === canvas.height) {
+          ctx.putImageData(prev, 0, 0);
+        } else {
+          const temp = document.createElement('canvas');
+          temp.width = prev.width;
+          temp.height = prev.height;
+          temp.getContext('2d').putImageData(prev, 0, 0);
+          fillCanvasWhite();
+          ctx.drawImage(temp, 0, 0, canvas.width, canvas.height);
+        }
+        playSound('click');
+        if (state.mode === 'online') {
+          emitDrawOp({ kind: 'snapshot', dataUrl: canvas.toDataURL('image/png') });
+        }
+      }
+
+      function clearCanvas(saveHistory = true) {
+        if (saveHistory) saveUndoState();
+        fillCanvasWhite();
+      }
+
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+      }
+
+      function floodFill(startX, startY, fillHex) {
+        const w = canvas.width;
+        const h = canvas.height;
+        const x0 = Math.floor(startX);
+        const y0 = Math.floor(startY);
+        if (x0 < 0 || x0 >= w || y0 < 0 || y0 >= h) return;
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const startIdx = (y0 * w + x0) * 4;
+        const sr = data[startIdx];
+        const sg = data[startIdx + 1];
+        const sb = data[startIdx + 2];
+
+        const [fr, fg, fb] = hexToRgb(fillHex);
+        if (Math.abs(sr - fr) < 6 && Math.abs(sg - fg) < 6 && Math.abs(sb - fb) < 6) {
+          return;
+        }
+
+        const tolerance = 34;
+        const visited = new Uint8Array(w * h);
+        const stack = [x0, y0];
+
+        function matches(pos) {
+          const i = pos * 4;
+          return (
+            Math.abs(data[i] - sr) <= tolerance &&
+            Math.abs(data[i + 1] - sg) <= tolerance &&
+            Math.abs(data[i + 2] - sb) <= tolerance
+          );
+        }
+
+        while (stack.length > 0) {
+          const y = stack.pop();
+          const x = stack.pop();
+          let lx = x;
+          while (lx >= 0 && !visited[y * w + lx] && matches(y * w + lx)) lx--;
+          lx++;
+
+          let rx = x;
+          while (rx < w && !visited[y * w + rx] && matches(y * w + rx)) rx++;
+          rx--;
+
+          let spanAbove = false;
+          let spanBelow = false;
+
+          for (let cx = lx; cx <= rx; cx++) {
+            const p = y * w + cx;
+            visited[p] = 1;
+            const i = p * 4;
+            data[i] = fr;
+            data[i + 1] = fg;
+            data[i + 2] = fb;
+            data[i + 3] = 255;
+
+            if (y > 0) {
+              const up = (y - 1) * w + cx;
+              const matchUp = !visited[up] && matches(up);
+              if (!spanAbove && matchUp) {
+                stack.push(cx, y - 1);
+                spanAbove = true;
+              } else if (spanAbove && !matchUp) {
+                spanAbove = false;
+              }
+            }
+
+            if (y < h - 1) {
+              const down = (y + 1) * w + cx;
+              const matchDown = !visited[down] && matches(down);
+              if (!spanBelow && matchDown) {
+                stack.push(cx, y + 1);
+                spanBelow = true;
+              } else if (spanBelow && !matchDown) {
+                spanBelow = false;
+              }
+            }
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      function emitDrawOp(op) {
+        if (state.mode !== 'online') return;
+        if (state.isHost) {
+          broadcast({ type: 'draw_op', op });
+        } else {
+          sendToHost({ type: 'draw_op', op });
+        }
+      }
+
+      function applyRemoteDrawOp(op) {
+        if (!op) return;
+        const w = canvas.width;
+        const h = canvas.height;
+        if (op.kind === 'dot') {
+          ctx.beginPath();
+          ctx.arc(op.x * w, op.y * h, Math.max(1, op.sizeRatio * w) / 2, 0, Math.PI * 2);
+          ctx.fillStyle = op.color;
+          ctx.fill();
+        } else if (op.kind === 'line') {
+          ctx.beginPath();
+          ctx.moveTo(op.x1 * w, op.y1 * h);
+          ctx.lineTo(op.x2 * w, op.y2 * h);
+          ctx.strokeStyle = op.color;
+          ctx.lineWidth = Math.max(1.5, op.sizeRatio * w);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        } else if (op.kind === 'fill') {
+          floodFill(op.x * w, op.y * h, op.color);
+        } else if (op.kind === 'clear') {
+          fillCanvasWhite();
+        } else if (op.kind === 'snapshot' && op.dataUrl) {
+          const img = new Image();
+          img.onload = () => {
+            fillCanvasWhite();
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          };
+          img.src = op.dataUrl;
+        }
+      }
+
+      function getPointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) * (canvas.width / rect.width),
+          y: (e.clientY - rect.top) * (canvas.height / rect.height)
+        };
+      }
+
+      function handlePointerDown(e) {
+        if (!state.turnActive || !isMyTurnToDraw()) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        const pos = getPointerPos(e);
+
+        saveUndoState();
+
+        if (state.tool === 'fill') {
+          floodFill(pos.x, pos.y, state.color);
+          emitDrawOp({
+            kind: 'fill',
+            x: pos.x / canvas.width,
+            y: pos.y / canvas.height,
+            color: state.color
+          });
+          playSound('click');
+          return;
+        }
+
+        state.isDrawing = true;
+        state.lastX = pos.x;
+        state.lastY = pos.y;
+
+        const strokeColor = state.tool === 'eraser' ? '#ffffff' : state.color;
+        const sizePx = state.tool === 'eraser' ? state.brushSize * 1.5 : state.brushSize;
+
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, sizePx / 2, 0, Math.PI * 2);
+        ctx.fillStyle = strokeColor;
+        ctx.fill();
+
+        emitDrawOp({
+          kind: 'dot',
+          x: pos.x / canvas.width,
+          y: pos.y / canvas.height,
+          color: strokeColor,
+          sizeRatio: sizePx / canvas.width
+        });
+      }
+
+      function handlePointerMove(e) {
+        if (!state.isDrawing || !state.turnActive || !isMyTurnToDraw()) return;
+        e.preventDefault();
+        const pos = getPointerPos(e);
+
+        const strokeColor = state.tool === 'eraser' ? '#ffffff' : state.color;
+        const sizePx = state.tool === 'eraser' ? state.brushSize * 1.6 : state.brushSize;
+
+        ctx.beginPath();
+        ctx.moveTo(state.lastX, state.lastY);
+        ctx.lineTo(pos.x, pos.y);
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = sizePx;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        emitDrawOp({
+          kind: 'line',
+          x1: state.lastX / canvas.width,
+          y1: state.lastY / canvas.height,
+          x2: pos.x / canvas.width,
+          y2: pos.y / canvas.height,
+          color: strokeColor,
+          sizeRatio: sizePx / canvas.width
+        });
+
+        state.lastX = pos.x;
+        state.lastY = pos.y;
+      }
+
+      function handlePointerUp(e) {
+        if (!state.isDrawing) return;
+        state.isDrawing = false;
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+
+      canvas.addEventListener('pointerdown', handlePointerDown);
+      canvas.addEventListener('pointermove', handlePointerMove);
+      canvas.addEventListener('pointerup', handlePointerUp);
+      canvas.addEventListener('pointercancel', handlePointerUp);
+
+      // ============================================================
+      // PALETA Y HERRAMIENTAS UI
+      // ============================================================
+      function renderPalette() {
+        const container = document.getElementById('color-palette');
+        container.innerHTML = '';
+        PALETTE_COLORS.forEach(c => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = c.name;
+          btn.className = `swatch-btn w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-[#cfc7ba] ${state.color === c.hex ? 'active' : ''}`;
+          btn.style.backgroundColor = c.hex;
+          btn.addEventListener('click', () => {
+            state.color = c.hex;
+            if (state.tool === 'eraser') setTool('pen');
+            renderPalette();
+            playSound('click');
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function setTool(toolName) {
+        state.tool = toolName;
+        ['pen', 'fill', 'eraser'].forEach(t => {
+          const btn = document.getElementById(`tool-${t}`);
+          btn.classList.toggle('active', t === toolName);
+        });
+        canvas.classList.toggle('eraser-cursor', toolName === 'eraser' && isMyTurnToDraw());
+      }
+
+      document.getElementById('tool-pen').addEventListener('click', () => { setTool('pen'); playSound('click'); });
+      document.getElementById('tool-fill').addEventListener('click', () => { setTool('fill'); playSound('click'); });
+      document.getElementById('tool-eraser').addEventListener('click', () => { setTool('eraser'); playSound('click'); });
+      document.getElementById('action-undo').addEventListener('click', undoStroke);
+      document.getElementById('action-clear').addEventListener('click', () => {
+        if (!isMyTurnToDraw()) return;
+        clearCanvas(true);
+        emitDrawOp({ kind: 'clear' });
+        playSound('click');
+        showToast('Lienzo limpio');
+      });
+
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.brushSize = Number(btn.dataset.size);
+          document.querySelectorAll('.size-btn').forEach(b => {
+            b.classList.remove('bg-white', 'shadow-sm');
+          });
+          btn.classList.add('bg-white', 'shadow-sm');
+          playSound('click');
+        });
+      });
+
+      // ============================================================
+      // LÓGICA DEL JUEGO Y TURNOS (LOCAL + ONLINE)
+      // ============================================================
+      function updateOnlineRoleUI() {
+        const isOnline = state.mode === 'online';
+        const amDrawer = isMyTurnToDraw();
+
+        document.getElementById('online-chat-panel').classList.toggle('hidden', !isOnline);
+        document.getElementById('room-code-mini').classList.toggle('hidden', !isOnline);
+        if (isOnline) {
+          document.getElementById('room-code-mini').textContent = `Sala ${state.roomCode}`;
+        }
+
+        // En online, el dibujante ve herramientas de dibujo + pista + pasar, pero no el input de adivinar
+        // Los que adivinan ven solo el input de adivinar (sin herramientas de dibujo ni botón "Ver")
+        document.getElementById('draw-tools-row').classList.toggle('hidden', isOnline && !amDrawer);
+        document.getElementById('toggle-word-btn').classList.toggle('hidden', isOnline && !amDrawer);
+        document.getElementById('guessed-btn').classList.toggle('hidden', isOnline);
+        document.getElementById('hint-btn').classList.toggle('hidden', isOnline && !amDrawer);
+        document.getElementById('skip-btn').classList.toggle('hidden', isOnline && !amDrawer);
+
+        const guessForm = document.getElementById('guess-form');
+        const guessInput = document.getElementById('guess-input');
+        if (isOnline && amDrawer) {
+          guessForm.classList.add('hidden');
+        } else {
+          guessForm.classList.remove('hidden');
+          guessInput.disabled = isOnline && state.iGuessedThisTurn;
+          guessInput.placeholder = (isOnline && state.iGuessedThisTurn)
+            ? '¡Ya adivinaste esta palabra!'
+            : (isOnline ? 'Escribí tu respuesta en el chat...' : 'Escribí una respuesta o jugá hablando...');
+        }
+
+        canvas.classList.toggle('readonly-cursor', isOnline && !amDrawer);
+      }
+
+      function renderWordDisplay() {
+        const el = document.getElementById('word-display');
+        const toggleBtn = document.getElementById('toggle-word-btn');
+
+        if (state.mode === 'online' && !isMyTurnToDraw()) {
+          if (!state.maskedWordPattern) {
+            el.textContent = '—';
+            return;
+          }
+          el.innerHTML = '';
+          Array.from(state.maskedWordPattern).forEach(ch => {
+            if (ch === ' ') {
+              const sp = document.createElement('span');
+              sp.className = 'word-space-slot';
+              el.appendChild(sp);
+            } else {
+              const slot = document.createElement('span');
+              slot.className = 'word-letter-slot';
+              slot.textContent = ch === '_' ? '\u00A0' : ch;
+              el.appendChild(slot);
+            }
+          });
+          return;
+        }
+
+        if (!state.currentWordObj || !state.currentWordObj.word) {
+          el.textContent = '—';
+          return;
+        }
+        const word = state.currentWordObj.word;
+
+        if (state.wordVisible) {
+          el.textContent = word;
+          toggleBtn.textContent = '🙈 Ocultar';
+        } else {
+          toggleBtn.textContent = '👁️ Ver';
+          el.innerHTML = '';
+          Array.from(word).forEach((ch, idx) => {
+            if (ch === ' ') {
+              const sp = document.createElement('span');
+              sp.className = 'word-space-slot';
+              el.appendChild(sp);
+            } else {
+              const slot = document.createElement('span');
+              slot.className = 'word-letter-slot';
+              slot.textContent = state.revealedIndices.has(idx) ? ch : '\u00A0';
+              el.appendChild(slot);
+            }
+          });
+        }
+      }
+
+      function updateHeaderUI() {
+        const player = state.players[state.currentPlayerIndex];
+        document.getElementById('current-drawer-badge').textContent = player ? player.name : 'Jugador';
+        document.getElementById('round-badge').textContent =
+          state.totalRounds > 0 ? `Ronda ${state.currentRound}/${state.totalRounds}` : `Ronda ${state.currentRound}`;
+        document.getElementById('word-category-label').textContent =
+          state.currentWordObj && state.currentWordObj.category
+            ? `Categoría: ${state.currentWordObj.category}`
+            : 'Eligiendo palabra...';
+      }
+
+      function stopTimer() {
+        if (state.timerId !== null) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        document.getElementById('timer-pill').classList.remove('timer-urgent');
+      }
+
+      function updateTimerUI() {
+        const pill = document.getElementById('timer-pill');
+        if (state.turnDuration === 0) {
+          pill.textContent = '∞';
+          pill.classList.remove('timer-urgent');
+          return;
+        }
+        pill.textContent = `${state.timeLeft}s`;
+        if (state.timeLeft <= 10 && state.timeLeft > 0) {
+          pill.classList.add('timer-urgent');
+        } else {
+          pill.classList.remove('timer-urgent');
+        }
+      }
+
+      function startTimer() {
+        stopTimer();
+        state.timeLeft = state.turnDuration;
+        updateTimerUI();
+        if (state.turnDuration === 0) return;
+
+        state.timerId = setInterval(() => {
+          state.timeLeft--;
+          updateTimerUI();
+          if (state.mode === 'online' && state.isHost) {
+            broadcast({ type: 'timer_tick', timeLeft: state.timeLeft });
+          }
+          if (state.timeLeft > 0 && state.timeLeft <= 10) {
+            playSound('tick');
+          }
+          if (state.timeLeft <= 0) {
+            stopTimer();
+            if (state.mode === 'online') {
+              if (state.isHost) hostEndOnlineTurn('timeout');
+            } else {
+              endTurn('timeout');
+            }
+          }
+        }, 1000);
+      }
+
+      function enterGameViewUI() {
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('lobby-view').classList.add('hidden');
+        document.getElementById('game-view').classList.remove('hidden');
+        requestAnimationFrame(() => {
+          resizeCanvas(false);
+          updateHeaderUI();
+          updateOnlineRoleUI();
+        });
+      }
+
+      // Flujo Online (Anfitrión orquesta turnos)
+      function hostBeginOnlineChoicePhase() {
+        stopTimer();
+        state.turnActive = false;
+        state.currentWordObj = null;
+        state.revealedIndices = new Set();
+        state.guessedIdsThisTurn.clear();
+        state.iGuessedThisTurn = false;
+        state.maskedWordPattern = '';
+
+        document.getElementById('turn-summary-modal').classList.add('hidden');
+        document.getElementById('scores-modal').classList.add('hidden');
+        resizeCanvas(false);
+        clearCanvas(false);
+        updateHeaderUI();
+        updateOnlineRoleUI();
+        updateOnlineGuessedCounter();
+        renderWordDisplay();
+
+        const drawer = state.players[state.currentPlayerIndex];
+        broadcast({
+          type: 'choosing_word',
+          currentRound: state.currentRound,
+          currentPlayerIndex: state.currentPlayerIndex,
+          players: state.players
+        });
+
+        const choices = pickThreeWords();
+        if (drawer.id === state.myId) {
+          document.getElementById('online-waiting-overlay').classList.add('hidden');
+          openOnlineChoicesModal(choices);
+        } else {
+          document.getElementById('online-waiting-text').textContent =
+            `${drawer.name} está eligiendo palabra...`;
+          document.getElementById('online-waiting-overlay').classList.remove('hidden');
+          const conn = state.guestConns.get(drawer.id);
+          if (conn && conn.open) {
+            conn.send({ type: 'word_choices', choices });
+          }
+        }
+      }
+
+      function openOnlineChoicesModal(choices) {
+        document.getElementById('handoff-step').classList.add('hidden');
+        document.getElementById('choices-step').classList.remove('hidden');
+        renderChoiceButtons(choices, (chosen) => {
+          document.getElementById('choose-word-modal').classList.add('hidden');
+          if (state.isHost) {
+            hostStartOnlineTurn(chosen);
+          } else {
+            sendToHost({ type: 'word_chosen', wordObj: chosen });
+          }
+        });
+        document.getElementById('choose-word-modal').classList.remove('hidden');
+      }
+
+      function hostStartOnlineTurn(wordObj) {
+        state.currentWordObj = wordObj;
+        state.usedWords.add(wordObj.word);
+        state.revealedIndices = new Set();
+        state.maskedWordPattern = buildMaskedPattern(wordObj.word, state.revealedIndices);
+        state.guessedIdsThisTurn.clear();
+        state.iGuessedThisTurn = false;
+        state.undoStack = [];
+        state.turnActive = true;
+        state.wordVisible = isMyTurnToDraw();
+
+        document.getElementById('choose-word-modal').classList.add('hidden');
+        document.getElementById('online-waiting-overlay').classList.add('hidden');
+        resizeCanvas(false);
+        clearCanvas(false);
+        updateHeaderUI();
+        updateOnlineRoleUI();
+        updateOnlineGuessedCounter();
+        renderWordDisplay();
+
+        const drawer = state.players[state.currentPlayerIndex];
+        state.guestConns.forEach((conn, peerId) => {
+          if (!conn.open) return;
+          conn.send({
+            type: 'turn_started',
+            currentRound: state.currentRound,
+            currentPlayerIndex: state.currentPlayerIndex,
+            timeLeft: state.turnDuration,
+            maskedPattern: state.maskedWordPattern,
+            category: wordObj.category,
+            secretWordObj: peerId === drawer.id ? wordObj : null
+          });
+        });
+
+        const sysMsg = `🎨 ${drawer.name} empezó a dibujar (${wordObj.category}).`;
+        appendChatMessage('', sysMsg, 'system');
+        broadcast({ type: 'chat', sender: '', text: sysMsg, variant: 'system' });
+
+        startTimer();
+        if (isMyTurnToDraw()) {
+          showToast('¡Te toca dibujar!');
+        } else {
+          showToast('¡A adivinar en el chat!');
+        }
+      }
+
+      function hostProcessOnlineGuess(senderId, rawText) {
+        if (!state.turnActive || !state.currentWordObj) return;
+        const drawer = state.players[state.currentPlayerIndex];
+        if (!drawer || senderId === drawer.id) return;
+        if (state.guessedIdsThisTurn.has(senderId)) return;
+
+        const sender = state.players.find(p => p.id === senderId);
+        if (!sender) return;
+
+        const guessNorm = normalizeText(rawText);
+        if (!guessNorm) return;
+
+        const targetNorm = normalizeText(state.currentWordObj.word);
+        const aliases = (state.currentWordObj.aliases || []).map(normalizeText);
+
+        if (guessNorm === targetNorm || aliases.includes(guessNorm)) {
+          const isFirst = state.guessedIdsThisTurn.size === 0;
+          state.guessedIdsThisTurn.add(senderId);
+          sender.score += isFirst ? 2 : 1;
+          drawer.score += 1;
+
+          const winText = `${sender.name} ¡adivinó la palabra! (+${isFirst ? 2 : 1} pts)`;
+          appendChatMessage('', winText, 'success');
+          broadcast({ type: 'chat', sender: '', text: winText, variant: 'success' });
+
+          const guessedIdsArr = Array.from(state.guessedIdsThisTurn);
+          if (senderId === state.myId) {
+            state.iGuessedThisTurn = true;
+            updateOnlineRoleUI();
+            playSound('success');
+          } else {
+            const conn = state.guestConns.get(senderId);
+            if (conn && conn.open) {
+              conn.send({
+                type: 'guess_correct_ack',
+                players: state.players,
+                guessedIds: guessedIdsArr
+              });
+            }
+          }
+
+          broadcast({
+            type: 'guessed_update',
+            players: state.players,
+            guessedIds: guessedIdsArr
+          });
+          updateOnlineGuessedCounter();
+
+          const totalGuessers = state.players.length - 1;
+          if (totalGuessers > 0 && state.guessedIdsThisTurn.size >= totalGuessers) {
+            hostEndOnlineTurn('guessed');
+          }
+        } else {
+          const safeText = String(rawText).trim().slice(0, 80);
+          appendChatMessage(sender.name, safeText, 'normal');
+          broadcast({ type: 'chat', sender: sender.name, text: safeText, variant: 'normal' });
+        }
+      }
+
+      function hostEndOnlineTurn(reason) {
+        stopTimer();
+        state.turnActive = false;
+        const word = state.currentWordObj ? state.currentWordObj.word : '—';
+        const category = state.currentWordObj ? state.currentWordObj.category : '';
+
+        const count = state.guessedIdsThisTurn.size;
+        let note = '';
+        if (reason === 'guessed') {
+          note = '¡Todos adivinaron la palabra!';
+        } else if (reason === 'skipped') {
+          note = 'El dibujante pasó el turno.';
+        } else {
+          note = count > 0
+            ? `Adivinaron ${count} ${count === 1 ? 'jugador' : 'jugadores'}.`
+            : 'Nadie llegó a adivinar a tiempo.';
+        }
+
+        const isLastTurn =
+          state.totalRounds > 0 &&
+          state.currentRound >= state.totalRounds &&
+          state.currentPlayerIndex >= state.players.length - 1;
+
+        broadcast({
+          type: 'turn_ended',
+          reason: count > 0 && reason === 'timeout' ? 'guessed' : reason,
+          word,
+          category,
+          note,
+          players: state.players,
+          isLastTurn
+        });
+
+        showTurnSummaryModal(count > 0 && reason === 'timeout' ? 'guessed' : reason, note, isLastTurn);
+      }
+
+      // Flujo Local (un dispositivo)
+      function openWordSelectionModal() {
+        stopTimer();
+        state.turnActive = false;
+        const player = state.players[state.currentPlayerIndex];
+        document.getElementById('handoff-player-name').textContent = player.name;
+        document.getElementById('handoff-round-label').textContent =
+          state.totalRounds > 0 ? `Ronda ${state.currentRound} de ${state.totalRounds}` : `Ronda ${state.currentRound}`;
+
+        document.getElementById('handoff-step').classList.remove('hidden');
+        document.getElementById('choices-step').classList.add('hidden');
+        document.getElementById('choose-word-modal').classList.remove('hidden');
+      }
+
+      function renderChoiceButtons(choices, onSelect) {
+        const container = document.getElementById('word-choices-container');
+        container.innerHTML = '';
+
+        const tints = [
+          'bg-[#e4f1e8] hover:bg-[#d3e8da] border-[#b8dac3] text-[#215135]',
+          'bg-[#fde9df] hover:bg-[#fad8c7] border-[#f3c4ae] text-[#7c3721]',
+          'bg-[#e6f2fa] hover:bg-[#d3e8f6] border-[#bedcf0] text-[#1e4e6e]'
+        ];
+
+        choices.forEach((item, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-full p-3.5 rounded-2xl border text-left flex items-center justify-between transition active:scale-[0.99] ${tints[i % tints.length]}`;
+          btn.innerHTML = `
+            <span class="font-extrabold text-base">${item.word}</span>
+            <span class="text-xs font-semibold opacity-80">${item.category}</span>
+          `;
+          btn.addEventListener('click', () => onSelect(item));
+          container.appendChild(btn);
+        });
+      }
+
+      function populateThreeChoices() {
+        renderChoiceButtons(pickThreeWords(), (item) => startTurnWithWord(item));
+      }
+
+      function startTurnWithWord(wordObj) {
+        playSound('click');
+        state.currentWordObj = wordObj;
+        state.usedWords.add(wordObj.word);
+        state.wordVisible = false;
+        state.revealedIndices = new Set();
+        state.undoStack = [];
+        state.turnActive = true;
+
+        document.getElementById('choose-word-modal').classList.add('hidden');
+        document.getElementById('guess-input').value = '';
+        resizeCanvas(false);
+        clearCanvas(false);
+        updateHeaderUI();
+        updateOnlineRoleUI();
+        renderWordDisplay();
+        startTimer();
+        showToast('¡A dibujar! Tocá "Ver" si necesitás recordar la palabra');
+      }
+
+      function giveHint() {
+        if (!state.turnActive || !state.currentWordObj) return;
+        if (state.mode === 'online' && !state.isHost) {
+          sendToHost({ type: 'hint_request' });
+          return;
+        }
+        const word = state.currentWordObj.word;
+        const hiddenIndices = [];
+        Array.from(word).forEach((ch, idx) => {
+          if (ch !== ' ' && !state.revealedIndices.has(idx)) {
+            hiddenIndices.push(idx);
+          }
+        });
+        if (hiddenIndices.length <= 1) {
+          showToast('Ya se revelaron casi todas las letras');
+          return;
+        }
+        const pick = hiddenIndices[Math.floor(Math.random() * hiddenIndices.length)];
+        state.revealedIndices.add(pick);
+
+        if (state.mode === 'online') {
+          state.maskedWordPattern = buildMaskedPattern(word, state.revealedIndices);
+          broadcast({ type: 'hint_update', maskedPattern: state.maskedWordPattern });
+          if (!isMyTurnToDraw()) renderWordDisplay();
+        } else {
+          state.wordVisible = false;
+          renderWordDisplay();
+        }
+        playSound('hint');
+        showToast('¡Pista revelada!');
+      }
+
+      function awardPoints(guesserId) {
+        const drawer = state.players[state.currentPlayerIndex];
+        drawer.score += 1;
+        let note = `${drawer.name} suma +1 punto.`;
+        if (guesserId && guesserId !== drawer.id) {
+          const guesser = state.players.find(p => p.id === guesserId);
+          if (guesser) {
+            guesser.score += 1;
+            note = `${drawer.name} (+1) y ${guesser.name} (+1) suman puntos.`;
+          }
+        }
+        endTurn('guessed', note);
+      }
+
+      function showTurnSummaryModal(reason, note, isLastTurn) {
+        const emojiEl = document.getElementById('turn-summary-emoji');
+        const titleEl = document.getElementById('turn-summary-title');
+        const wordEl = document.getElementById('turn-summary-word');
+        const noteEl = document.getElementById('turn-summary-note');
+        const nextBtn = document.getElementById('next-turn-btn');
+        const guestWait = document.getElementById('guest-next-turn-wait');
+
+        wordEl.textContent = state.currentWordObj ? state.currentWordObj.word : '—';
+
+        if (reason === 'guessed') {
+          playSound('success');
+          emojiEl.textContent = '🎉';
+          emojiEl.className = 'w-14 h-14 rounded-2xl bg-[#e4f1e8] text-3xl flex items-center justify-center mx-auto mb-3';
+          titleEl.textContent = '¡Adivinaron!';
+          noteEl.textContent = note || '¡Excelente dibujo!';
+        } else if (reason === 'skipped') {
+          playSound('click');
+          emojiEl.textContent = '⏭️';
+          emojiEl.className = 'w-14 h-14 rounded-2xl bg-[#f5f0e8] text-3xl flex items-center justify-center mx-auto mb-3';
+          titleEl.textContent = 'Turno pasado';
+          noteEl.textContent = note || 'Nadie sumó puntos en esta jugada.';
+        } else {
+          playSound('timeout');
+          emojiEl.textContent = '⏰';
+          emojiEl.className = 'w-14 h-14 rounded-2xl bg-[#fef6d8] text-3xl flex items-center justify-center mx-auto mb-3';
+          titleEl.textContent = '¡Se terminó el tiempo!';
+          noteEl.textContent = note || 'Nadie llegó a adivinar a tiempo.';
+        }
+
+        nextBtn.textContent = isLastTurn ? 'Ver podio final 🏆' : 'Siguiente turno →';
+
+        if (state.mode === 'online' && !state.isHost) {
+          nextBtn.classList.add('hidden');
+          guestWait.classList.remove('hidden');
+        } else {
+          nextBtn.classList.remove('hidden');
+          guestWait.classList.add('hidden');
+        }
+
+        document.getElementById('turn-summary-modal').classList.remove('hidden');
+      }
+
+      function endTurn(reason, customNote = '') {
+        stopTimer();
+        state.turnActive = false;
+        document.getElementById('guesser-modal').classList.add('hidden');
+
+        const isLastTurn =
+          state.totalRounds > 0 &&
+          state.currentRound >= state.totalRounds &&
+          state.currentPlayerIndex >= state.players.length - 1;
+
+        showTurnSummaryModal(reason, customNote, isLastTurn);
+      }
+
+      function advanceToNextTurn() {
+        document.getElementById('turn-summary-modal').classList.add('hidden');
+        state.currentPlayerIndex++;
+        if (state.currentPlayerIndex >= state.players.length) {
+          state.currentPlayerIndex = 0;
+          state.currentRound++;
+          if (state.totalRounds > 0 && state.currentRound > state.totalRounds) {
+            if (state.mode === 'online' && state.isHost) {
+              broadcast({ type: 'game_over', players: state.players });
+            }
+            openScoresModal(true);
+            return;
+          }
+        }
+        if (state.mode === 'online') {
+          if (state.isHost) hostBeginOnlineChoicePhase();
+        } else {
+          updateHeaderUI();
+          openWordSelectionModal();
+        }
+      }
+
+      function openGuesserModal() {
+        if (!state.turnActive || !state.currentWordObj) return;
+        if (state.players.length === 1) {
+          awardPoints(null);
+          return;
+        }
+        const drawer = state.players[state.currentPlayerIndex];
+        document.getElementById('guesser-modal-word').textContent = state.currentWordObj.word;
+        const container = document.getElementById('guesser-options');
+        container.innerHTML = '';
+
+        state.players.forEach(p => {
+          if (p.id === drawer.id) return;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full py-3 px-4 rounded-2xl bg-[#e4f1e8] hover:bg-[#d1e7d8] text-[#215135] font-bold text-sm transition';
+          btn.textContent = p.name;
+          btn.addEventListener('click', () => awardPoints(p.id));
+          container.appendChild(btn);
+        });
+
+        const soloBtn = document.createElement('button');
+        soloBtn.type = 'button';
+        soloBtn.className = 'w-full py-2.5 px-4 rounded-2xl bg-[#e6f2fa] hover:bg-[#d3e8f6] text-[#1e4e6e] font-semibold text-xs transition';
+        soloBtn.textContent = 'Otro / Punto solo para el dibujante';
+        soloBtn.addEventListener('click', () => awardPoints(null));
+        container.appendChild(soloBtn);
+
+        document.getElementById('guesser-modal').classList.remove('hidden');
+      }
+
+      function openScoresModal(isFinal = false) {
+        if (state.mode === 'local') stopTimer();
+        const titleEl = document.getElementById('scores-modal-title');
+        const subEl = document.getElementById('scores-modal-subtitle');
+        const listEl = document.getElementById('scores-list');
+        const finishBtn = document.getElementById('finish-game-now-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const closeBtn = document.getElementById('close-scores-btn');
+
+        titleEl.textContent = isFinal ? '🏆 ¡Partida terminada!' : 'Tabla de puntajes';
+        subEl.textContent = isFinal
+          ? 'Así quedó el podio del Pinturillo Misionero'
+          : (state.mode === 'online'
+            ? '+2 pts al primero en adivinar · +1 al resto y al dibujante'
+            : '+1 punto al dibujante y +1 a quien adivina');
+
+        const sorted = [...state.players].sort((a, b) => b.score - a.score);
+        const medals = ['🥇', '🥈', '🥉'];
+        listEl.innerHTML = '';
+        sorted.forEach((p, idx) => {
+          const row = document.createElement('div');
+          row.className = `flex items-center justify-between p-3 rounded-2xl border ${
+            idx === 0 ? 'bg-[#fef6d8] border-[#f2df9b]' : 'bg-[#fdfaf5] border-[#ece5d9]'
+          }`;
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg">${medals[idx] || '•'}</span>
+              <span class="font-bold text-sm text-[#25302b]">${p.name}</span>
+            </div>
+            <span class="font-extrabold text-base text-[#2f6f4e]">${p.score} pts</span>
+          `;
+          listEl.appendChild(row);
+        });
+
+        const canFinish = !isFinal && (state.mode === 'local' || state.isHost);
+        finishBtn.classList.toggle('hidden', !canFinish);
+        playAgainBtn.classList.toggle('hidden', !isFinal);
+        closeBtn.classList.toggle('hidden', isFinal);
+
+        if (isFinal) playSound('success');
+        document.getElementById('scores-modal').classList.remove('hidden');
+      }
+
+      function leaveToSetup() {
+        cleanupPeer();
+        state.inGame = false;
+        state.turnActive = false;
+        ['choose-word-modal', 'turn-summary-modal', 'guesser-modal', 'scores-modal', 'confirm-modal'].forEach(id => {
+          document.getElementById(id).classList.add('hidden');
+        });
+        document.getElementById('lobby-view').classList.add('hidden');
+        document.getElementById('game-view').classList.add('hidden');
+        document.getElementById('setup-view').classList.remove('hidden');
+        state.players = [
+          { id: 'local-1', name: 'Equipo 1', score: 0 },
+          { id: 'local-2', name: 'Equipo 2', score: 0 }
+        ];
+        renderPlayersSetup();
+      }
+
+      // ============================================================
+      // MODAL DE 100 PALABRAS
+      // ============================================================
+      function renderWordsModal() {
+        const search = normalizeText(document.getElementById('words-search-input').value);
+        const filterCat = document.getElementById('words-filter-select').value;
+        const all = getAllWords();
+        document.getElementById('words-count-subtitle').textContent = `${all.length} palabras listas para dibujar`;
+
+        const filtered = all.filter(item => {
+          const matchCat = filterCat === 'Todas' || item.category === filterCat;
+          const matchText = !search || normalizeText(item.word).includes(search);
+          return matchCat && matchText;
+        });
+
+        const grid = document.getElementById('words-grid');
+        grid.innerHTML = '';
+        if (filtered.length === 0) {
+          grid.innerHTML = '<p class="col-span-full text-center text-sm text-[#5a6b63] py-6">No se encontraron palabras con ese filtro.</p>';
+          return;
+        }
+
+        filtered.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'p-2.5 rounded-xl bg-[#fdfaf5] border border-[#ece5d9] flex flex-col';
+          card.innerHTML = `
+            <span class="font-bold text-sm text-[#25302b]">${item.word}</span>
+            <span class="text-[11px] text-[#6d7d75]">${item.category}</span>
+          `;
+          grid.appendChild(card);
+        });
+      }
+
+      // ============================================================
+      // EVENTOS GENERALES
+      // ============================================================
+      function switchSetupTab(tab) {
+        const isOnline = tab === 'online';
+        document.getElementById('tab-online').classList.toggle('active', isOnline);
+        document.getElementById('tab-local').classList.toggle('active', !isOnline);
+        document.getElementById('online-setup-panel').classList.toggle('hidden', !isOnline);
+        document.getElementById('local-setup-panel').classList.toggle('hidden', isOnline);
+      }
+
+      document.getElementById('tab-online').addEventListener('click', () => {
+        switchSetupTab('online');
+        playSound('click');
+      });
+
+      document.getElementById('tab-local').addEventListener('click', () => {
+        switchSetupTab('local');
+        playSound('click');
+      });
+
+      document.getElementById('create-room-btn').addEventListener('click', createOnlineRoom);
+      document.getElementById('join-room-btn').addEventListener('click', joinOnlineRoom);
+
+      document.getElementById('leave-lobby-btn').addEventListener('click', () => {
+        playSound('click');
+        leaveToSetup();
+      });
+
+      document.getElementById('copy-code-btn').addEventListener('click', () => {
+        copyToClipboard(state.roomCode);
+        const fb = document.getElementById('copy-feedback');
+        fb.textContent = `Código ${state.roomCode} copiado`;
+        fb.classList.remove('hidden');
+        setTimeout(() => fb.classList.add('hidden'), 2000);
+        playSound('click');
+      });
+
+      document.getElementById('copy-link-btn').addEventListener('click', () => {
+        const base = window.location.origin && window.location.origin !== 'null'
+          ? `${window.location.origin}${window.location.pathname}`
+          : window.location.href.split('?')[0];
+        const link = `${base}?sala=${state.roomCode}`;
+        copyToClipboard(link);
+        const fb = document.getElementById('copy-feedback');
+        fb.textContent = '¡Enlace de invitación copiado!';
+        fb.classList.remove('hidden');
+        setTimeout(() => fb.classList.add('hidden'), 2200);
+        playSound('click');
+      });
+
+      ['online-time-select', 'online-rounds-select', 'online-category-select'].forEach(id => {
+        document.getElementById(id).addEventListener('change', () => {
+          if (!state.isHost) return;
+          state.turnDuration = Number(document.getElementById('online-time-select').value);
+          state.totalRounds = Number(document.getElementById('online-rounds-select').value);
+          state.selectedCategory = document.getElementById('online-category-select').value;
+          broadcastLobbyState();
+        });
+      });
+
+      document.getElementById('start-online-game-btn').addEventListener('click', () => {
+        if (!state.isHost || state.players.length < 2) return;
+        state.turnDuration = Number(document.getElementById('online-time-select').value);
+        state.totalRounds = Number(document.getElementById('online-rounds-select').value);
+        state.selectedCategory = document.getElementById('online-category-select').value;
+        state.players.forEach(p => { p.score = 0; });
+        state.currentRound = 1;
+        state.currentPlayerIndex = 0;
+        state.usedWords.clear();
+        state.inGame = true;
+
+        clearChat();
+        broadcast({
+          type: 'game_started',
+          players: state.players,
+          turnDuration: state.turnDuration,
+          totalRounds: state.totalRounds,
+          selectedCategory: state.selectedCategory
+        });
+
+        enterGameViewUI();
+        requestAnimationFrame(() => {
+          hostBeginOnlineChoicePhase();
+        });
+      });
+
+      document.getElementById('setup-sound-btn').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        updateSoundIcons();
+        if (state.soundEnabled) playSound('click');
+      });
+
+      document.getElementById('game-sound-btn').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        updateSoundIcons();
+        if (state.soundEnabled) playSound('click');
+      });
+
+      document.getElementById('add-player-btn').addEventListener('click', () => {
+        if (state.players.length >= 6) return;
+        state.players.push({
+          id: `local-${state.nextPlayerId++}`,
+          name: `Equipo ${state.players.length + 1}`,
+          score: 0
+        });
+        playSound('click');
+        renderPlayersSetup();
+      });
+
+      document.getElementById('start-game-btn').addEventListener('click', () => {
+        state.mode = 'local';
+        state.players.forEach((p, idx) => {
+          p.name = (p.name || '').trim() || `Equipo ${idx + 1}`;
+          p.score = 0;
+        });
+        state.turnDuration = Number(document.getElementById('time-select').value);
+        state.totalRounds = Number(document.getElementById('rounds-select').value);
+        state.selectedCategory = document.getElementById('category-select').value;
+        state.currentRound = 1;
+        state.currentPlayerIndex = 0;
+        state.usedWords.clear();
+        state.inGame = true;
+
+        playSound('click');
+        enterGameViewUI();
+        requestAnimationFrame(() => {
+          openWordSelectionModal();
+        });
+      });
+
+      document.getElementById('reveal-choices-btn').addEventListener('click', () => {
+        playSound('click');
+        populateThreeChoices();
+        document.getElementById('handoff-step').classList.add('hidden');
+        document.getElementById('choices-step').classList.remove('hidden');
+      });
+
+      document.getElementById('reroll-choices-btn').addEventListener('click', () => {
+        playSound('click');
+        if (state.mode === 'online') {
+          if (state.isHost) {
+            openOnlineChoicesModal(pickThreeWords());
+          } else {
+            sendToHost({ type: 'reroll_request' });
+          }
+        } else {
+          populateThreeChoices();
+        }
+      });
+
+      document.getElementById('toggle-word-btn').addEventListener('click', () => {
+        if (!state.currentWordObj) return;
+        state.wordVisible = !state.wordVisible;
+        renderWordDisplay();
+        playSound('click');
+      });
+
+      document.getElementById('hint-btn').addEventListener('click', giveHint);
+      document.getElementById('guessed-btn').addEventListener('click', openGuesserModal);
+      document.getElementById('skip-btn').addEventListener('click', () => {
+        if (!state.turnActive) return;
+        if (state.mode === 'online') {
+          if (state.isHost) hostEndOnlineTurn('skipped');
+          else sendToHost({ type: 'skip_request' });
+        } else {
+          endTurn('skipped');
+        }
+      });
+
+      document.getElementById('guess-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!state.turnActive) return;
+        const input = document.getElementById('guess-input');
+        const raw = input.value.trim();
+        if (!raw) return;
+
+        if (state.mode === 'online') {
+          if (isMyTurnToDraw() || state.iGuessedThisTurn) return;
+          input.value = '';
+          if (state.isHost) {
+            hostProcessOnlineGuess(state.myId, raw);
+          } else {
+            sendToHost({ type: 'guess', text: raw });
+          }
+          return;
+        }
+
+        if (!state.currentWordObj) return;
+        const guessNorm = normalizeText(raw);
+        const targetNorm = normalizeText(state.currentWordObj.word);
+        const aliases = (state.currentWordObj.aliases || []).map(normalizeText);
+
+        if (guessNorm === targetNorm || aliases.includes(guessNorm)) {
+          input.value = '';
+          openGuesserModal();
+        } else {
+          playSound('click');
+          showToast(`"${raw}" no es la palabra`);
+          input.value = '';
+        }
+      });
+
+      document.getElementById('close-guesser-modal-btn').addEventListener('click', () => {
+        document.getElementById('guesser-modal').classList.add('hidden');
+      });
+
+      document.getElementById('next-turn-btn').addEventListener('click', advanceToNextTurn);
+
+      document.getElementById('scores-btn').addEventListener('click', () => {
+        openScoresModal(false);
+      });
+
+      document.getElementById('close-scores-btn').addEventListener('click', () => {
+        document.getElementById('scores-modal').classList.add('hidden');
+        if (state.mode === 'local' && state.turnActive && state.turnDuration > 0 && state.timeLeft > 0) {
+          startTimer();
+        }
+      });
+
+      document.getElementById('finish-game-now-btn').addEventListener('click', () => {
+        if (state.mode === 'online' && state.isHost) {
+          broadcast({ type: 'game_over', players: state.players });
+        }
+        openScoresModal(true);
+      });
+
+      document.getElementById('play-again-btn').addEventListener('click', () => {
+        if (state.mode === 'online') {
+          document.getElementById('scores-modal').classList.add('hidden');
+          state.inGame = false;
+          state.turnActive = false;
+          stopTimer();
+          openLobbyView();
+          if (state.isHost) broadcastLobbyState();
+        } else {
+          leaveToSetup();
+        }
+      });
+
+      document.getElementById('back-home-btn').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+      });
+
+      document.getElementById('confirm-ok-btn').addEventListener('click', leaveToSetup);
+
+      // Modal 100 palabras
+      document.getElementById('open-words-btn').addEventListener('click', () => {
+        renderWordsModal();
+        document.getElementById('words-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('close-words-modal-btn').addEventListener('click', () => {
+        document.getElementById('words-modal').classList.add('hidden');
+      });
+
+      document.getElementById('words-search-input').addEventListener('input', renderWordsModal);
+      document.getElementById('words-filter-select').addEventListener('change', renderWordsModal);
+
+      document.getElementById('add-custom-word-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('custom-word-input');
+        const val = input.value.trim();
+        if (!val) return;
+        const exists = getAllWords().some(w => normalizeText(w.word) === normalizeText(val));
+        if (exists) {
+          input.value = '';
+          return;
+        }
+        customWords.push({ word: val, category: 'Cultura y Leyendas' });
+        try {
+          localStorage.setItem('pinturillo_misionero_custom_words', JSON.stringify(customWords));
+        } catch (_) {}
+        input.value = '';
+        playSound('success');
+        renderWordsModal();
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.inGame) {
+          resizeCanvas(true);
+        }
+      });
+
+      // Inicialización en window.onload
+      window.addEventListener('load', () => {
+        renderPlayersSetup();
+        renderPalette();
+        updateSoundIcons();
+
+        if (savedOnlineName) {
+          document.getElementById('online-name-input').value = savedOnlineName;
+        }
+
+        // Autocompletar código si entró por enlace ?sala=XXXXX
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const roomParam = params.get('sala');
+          if (roomParam) {
+            document.getElementById('join-code-input').value = roomParam.toUpperCase().slice(0, 8);
+            switchSetupTab('online');
+            setOnlineStatus(`Ingresá tu nombre y tocá "Entrar a la sala" para sumarte a ${roomParam.toUpperCase()}.`);
+          }
+        } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>
